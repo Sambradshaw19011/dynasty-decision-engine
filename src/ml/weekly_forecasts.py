@@ -37,6 +37,24 @@ def model(cols):
         ("pos",OneHotEncoder(handle_unknown="ignore"),["position"])
     ]),Ridge(alpha=50))
 
+def ranking_metrics(frame, prediction, target):
+    correlations, overlaps = [], []
+    for (_, pos), group in frame.groupby(["cutoff_week", "position"]):
+        if len(group) < 2:
+            continue
+        a, b = group[prediction], group[target]
+        if a.nunique() > 1 and b.nunique() > 1:
+            correlations.append(a.rank().corr(b.rank()))
+        k = RANKS[pos]
+        if len(group) >= k and b.nunique() > 1:
+            ordered = group.sort_values("player_id")
+            predicted = set(ordered.nlargest(k, prediction).player_id)
+            actual = set(ordered.nlargest(k, target).player_id)
+            overlaps.append(len(predicted & actual) / k)
+    return dict(spearman=float(np.mean(correlations)) if correlations else None,
+                top_k_overlap=float(np.mean(overlaps)) if overlaps else None,
+                ranking_groups=len(correlations), top_k_groups=len(overlaps))
+
 def run(data,last_complete,output):
     data=prepare(data,last_complete)
     cols=[c for c in data if c not in KEY+["season_id","remaining_points","future_1","future_2","future_3"]]
@@ -61,7 +79,7 @@ def run(data,last_complete,output):
             for name in ("ridge","baseline"):
                 for pos,g in [("all",test),*test.groupby("position")]:
                     err=g[name]-g[target]
-                    metrics.append(dict(target=target,season=year,position=pos,model=name,n=len(g),mae=float(err.abs().mean()),rmse=float(np.sqrt((err**2).mean()))))
+                    metrics.append(dict(target=target,season=year,position=pos,model=name,n=len(g),mae=float(err.abs().mean()),rmse=float(np.sqrt((err**2).mean())),**ranking_metrics(g,name,target)))
         fit=model(cols).fit(eligible[cols],eligible[target])
         live["projected_"+target]=fit.predict(live[cols])
         if h==0:live.loc[live.remaining_weeks.eq(0),"projected_"+target]=0

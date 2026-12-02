@@ -16,8 +16,11 @@ from supabase import create_client
 
 BUCKET = "nflverse-data"
 
-def archive(bucket, dataset, season, frame):
+def archive(bucket, dataset, season, frame, optional=False):
     if frame.height == 0:
+        if optional:
+            print(json.dumps({"dataset": dataset, "season": season, "status": "source_unavailable", "rows": 0}), flush=True)
+            return False
         raise ValueError(f"Empty {dataset} for {season}")
     buffer = io.BytesIO()
     frame.write_parquet(buffer)
@@ -27,6 +30,7 @@ def archive(bucket, dataset, season, frame):
     # Immutable content-addressed snapshots; identical reruns are safe.
     bucket.upload(path, payload, {"content-type": "application/octet-stream", "upsert": "true"})
     print(json.dumps({"dataset": dataset, "season": season, "rows": frame.height, "columns": frame.columns, "path": path, "sha256": digest}), flush=True)
+    return True
 
 def derive_red_zone(frame):
     """Derive observed red-zone opportunities from the canonical PBP archive.
@@ -94,9 +98,9 @@ def main():
     for season in range(args.start, args.end + 1):
         archive(bucket, "weekly_rosters", season, nfl.load_rosters_weekly(season))
         if season >= 2012:
-            archive(bucket, "snap_counts", season, nfl.load_snap_counts(season))
+            archive(bucket, "snap_counts", season, nfl.load_snap_counts(season), optional=True)
         if 2016 <= season < args.current_season:
-            archive(bucket, "participation", season, nfl.load_participation(season))
+            archive(bucket, "participation", season, nfl.load_participation(season), optional=True)
         payload = bucket.download(f"play_by_play/{season}.parquet")
         cols = ["game_id", "season", "season_type", "play_type", "raw_play_data"]
         available = set(pq.ParquetFile(io.BytesIO(payload)).schema_arrow.names)

@@ -45,6 +45,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
+          python -m src.ingestion.nflverse.load_players --insert-current
           python -m src.ingestion.nflverse.load_schedules --load
           python -m src.ingestion.nflverse.load_weekly_stats --load --weeks 5
       - name: Refresh PBP fumbles and D/ST scores
@@ -93,6 +94,9 @@ jobs:
       - run: pip install -c requirements-phase3.txt -r requirements.txt pyarrow
       - name: Test weekly forecasting contract
         run: python -m pytest tests/test_phase3_weekly.py tests/test_phase3_valuation.py -q
+      - name: Sync current-season reference players
+        if: inputs.operation == 'train-and-publish'
+        run: python -m src.ingestion.nflverse.load_players --insert-current
       - name: Train and validate versioned models
         if: inputs.operation == 'train-and-publish'
         run: |

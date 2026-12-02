@@ -108,7 +108,7 @@ tables have been changed by this research.
 
 Weekly QB, RB, WR and TE snapshots use the corresponding NFLverse weekly
 roster and finalized schedule. Roster eligibility includes reserve, inactive,
-and developmental players with a canonical GSIS or matched Sleeper mapping. Off-roster players
+and developmental players with a canonical NFLverse ID or matched Sleeper mapping. Off-roster players
 who recorded production during a completed season contribute to their annual
 historical outcomes. A roster player without a stat line has missing production
 features. An absent score on a recorded stat line represents zero points in the
@@ -132,7 +132,7 @@ current registered bundle. Inference reads the active season and three prior
 seasons and reuses the registered preprocessing and model pipelines. Scheduled publication uses the warehouse current season. Register a bundle
 for that season before its first scheduled publication.
 
-Apply `database/migrations/006_phase3_publication.sql` before first use. Model
+Apply database migrations 006 and 007 before first use. Model
 artifacts live under `phase3/weekly-models/` in the private `nflverse-data`
 bucket. The registry stores the checksum, feature names, training cutoff,
 scoring configuration, dependency versions, selected candidates and holdout

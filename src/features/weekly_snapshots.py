@@ -133,13 +133,16 @@ def roster_rows(client, players, sleeper_ids, year, cutoff_weeks, *, current=Fal
     ].copy()
     roster["team"] = normalize_team(roster.team)
     roster["player_id"] = roster.gsis_id.map(mapping)
+    if "esb_id" in roster:
+        source_ids = players.set_index("nflverse_player_id").player_id
+        roster["player_id"] = roster.player_id.fillna(roster.esb_id.map(source_ids))
     if "sleeper_id" in roster:
         sleeper = roster.sleeper_id.astype("string").str.replace(r"\.0$", "", regex=True).map(sleeper_ids)
         conflict = roster.player_id.notna() & sleeper.notna() & roster.player_id.ne(sleeper)
         if conflict.any():
             print(f"{year}: {conflict.sum()} roster rows have a conflicting Sleeper crosswalk; retaining GSIS", flush=True)
         roster["player_id"] = roster.player_id.fillna(sleeper)
-    print(f"{year}: {roster.player_id.isna().sum()} eligible roster rows without a GSIS mapping", flush=True)
+    print(f"{year}: {roster.player_id.isna().sum()} eligible roster rows without a canonical mapping", flush=True)
     roster = roster.dropna(subset=["player_id"])
     # Prefer the active assignment in the event of a same-week transaction.
     roster["_active"] = roster.status.eq("ACT")
@@ -158,7 +161,7 @@ def run(client,start,last_complete,current,output, *, latest_only=False, setting
     players=[]
     offset = 0
     while True:
-        batch=client.table("dim_player").select("player_id,position,birth_date,rookie_season,draft_year,draft_round,draft_pick,gsis_id").order("player_id").range(offset,offset+999).execute().data
+        batch=client.table("dim_player").select("player_id,position,birth_date,rookie_season,draft_year,draft_round,draft_pick,gsis_id,nflverse_player_id").order("player_id").range(offset,offset+999).execute().data
         players.extend(batch)
         if not batch:
             break

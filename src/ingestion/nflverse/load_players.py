@@ -240,6 +240,12 @@ def main() -> int:
         help="Upsert players into Supabase.",
     )
 
+    mode.add_argument(
+        "--insert-current",
+        action="store_true",
+        help="Insert missing current-season reference players while preserving existing rows.",
+    )
+
     args = parser.parse_args()
 
     print("Downloading NFLverse player reference data...")
@@ -318,6 +324,23 @@ def main() -> int:
 
     client = create_client(supabase_url, service_role_key)
 
+    if args.insert_current:
+        current = client.table("dim_season").select("season_id").eq("is_current", True).single().execute().data
+        season = current["season_id"]
+        existing_gsis = set()
+        offset = 0
+        while True:
+            page = (client.table("dim_player").select("gsis_id").order("player_id")
+                    .range(offset, offset + 999).execute().data)
+            if not page:
+                break
+            existing_gsis.update(row["gsis_id"] for row in page if row["gsis_id"])
+            offset += len(page)
+        normalized_rows = [
+            row for row in normalized_rows
+            if season in (row["rookie_season"], row["last_season"]) and row["gsis_id"] not in existing_gsis
+        ]
+
     print("\nStarting Supabase player upsert...")
 
     total_loaded = 0
@@ -328,6 +351,7 @@ def main() -> int:
         client.table("dim_player").upsert(
             batch,
             on_conflict="nflverse_player_id",
+            ignore_duplicates=args.insert_current,
         ).execute()
 
         total_loaded += len(batch)

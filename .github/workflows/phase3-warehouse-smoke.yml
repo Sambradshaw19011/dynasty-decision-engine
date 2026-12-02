@@ -1,0 +1,34 @@
+name: Phase 3 Warehouse Feature Smoke
+on:
+  pull_request:
+    paths:
+      - 'src/features/warehouse_features.py'
+      - 'tests/test_phase3_warehouse.py'
+      - '.github/workflows/phase3-warehouse-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phase3-warehouse-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  warehouse-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt pyarrow
+      - run: python -m pytest tests/test_phase3_warehouse.py -q
+      - name: Verify season 2025 warehouse inputs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m src.features.warehouse_features --start 2025 --end 2025 --output data/processed/phase3_warehouse_smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase3-warehouse-2025-smoke
+          path: data/processed/phase3_warehouse_smoke/
+          retention-days: 14

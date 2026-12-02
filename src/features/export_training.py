@@ -29,6 +29,25 @@ def fetch_season(client, season):
         raise ValueError("Expected one scoring configuration")
     return frame
 
+INJURY_COLUMNS = ["injury_report_weeks", "reported_out_weeks", "questionable_weeks", "missed_practice_report_weeks"]
+
+def enrich_injuries(client, features):
+    rows = []
+    covered = set()
+    for year in sorted(features.season_id.unique()):
+        year = int(year)
+        for offset in range(0, 100000, 500):
+            page = client.table("v_player_season_injury_features").select("*").eq("season_id", year).order("player_id").range(offset, offset+499).execute().data
+            rows.extend(page)
+            if page: covered.add(year)
+            if len(page)<500: break
+    injury = pd.DataFrame(rows, columns=["player_id","season_id"]+INJURY_COLUMNS)
+    result = features.merge(injury,on=["player_id","season_id"],how="left",validate="many_to_one")
+    result["injury_source_available"] = result.season_id.isin(covered).astype(int)
+    for col in INJURY_COLUMNS:
+        result.loc[result.injury_source_available.eq(1),col] = result.loc[result.injury_source_available.eq(1),col].fillna(0)
+    return result
+
 def build_training(features, last_complete):
     keys = KEYS + ["season_id"]
     if features.duplicated(keys).any():
@@ -61,6 +80,7 @@ def main():
     if features["scoring_settings_id"].nunique() != 1:
         raise ValueError("Scoring configuration changed during extraction")
     features, source_audit = augment_features(client, features)
+    features = enrich_injuries(client, features)
     # Preserve explicit missing coverage for unavailable optional sources.
     numeric_cols = [col for col in features.columns
                     if col not in ("player_id", "scoring_settings_id", "position",
@@ -101,6 +121,7 @@ def main():
         "red_zone_carries", "goal_line_carries", "red_zone_targets",
         "goal_line_targets", "offense_snaps", "offense_snap_games",
         "offense_play_participations",
+        "injury_source_available", *INJURY_COLUMNS,
     ]
     selected = [col for col in allowed if col in training.columns]
     if len(selected) != len(allowed):

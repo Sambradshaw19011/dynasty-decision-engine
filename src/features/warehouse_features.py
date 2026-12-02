@@ -3,6 +3,7 @@ import argparse
 import io
 import json
 import os
+import time
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -20,7 +21,16 @@ def pages(client,table,columns,year,order,regular=True):
         q=client.table(table).select(",".join(columns)).eq("season_id",year)
         if regular:q=q.eq("season_type","REG")
         for key in order:q=q.order(key)
-        batch=q.range(offset,offset+999).execute().data
+        for attempt in range(4):
+            try:
+                batch=q.range(offset,offset+999).execute().data
+                break
+            except Exception as exc:
+                if "57014" not in str(exc) or attempt==3:
+                    raise
+                seconds=2**(attempt+1)
+                print(f"Timeout retrieving {table} season {year}, offset {offset}; retry {attempt+1}/3 after {seconds}s",flush=True)
+                time.sleep(seconds)
         rows.extend(batch)
         if len(batch)<1000:return pd.DataFrame(rows,columns=columns)
     raise ValueError("Pagination limit exceeded")
@@ -95,7 +105,7 @@ def run(data,start=None,end=None,output=None):
     frames=[]
     for year,cohort in base.groupby("season_id"):
         year=int(year)
-        w=pages(client,"fact_player_weekly_stats",["weekly_stat_id","player_id","game_id","week","team_code"]+VOLUME+RATES+TREND,year,["weekly_stat_id"])
+        w=pages(client,"fact_player_weekly_stats",["weekly_stat_id","player_id","game_id","week","team_code"]+VOLUME+RATES+TREND,year,["week","weekly_stat_id"])
         games=pages(client,"dim_game",["game_id","home_team_code","away_team_code","home_score","away_score"],year,["game_id"])
         valid=set(games.dropna(subset=["home_score","away_score"]).game_id)
         w=w[w.game_id.isin(valid)]

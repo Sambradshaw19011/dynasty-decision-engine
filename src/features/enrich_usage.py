@@ -174,8 +174,9 @@ def augment_features(client, features):
         year_players = set(result.loc[year_mask, "player_id"])
         for frame, columns, fill_missing in [
             (red, OPPORTUNITIES, True),
-            (snap_agg, SNAP_FEATURES, True),
-            (part_agg, PARTICIPATION_FEATURES, True),
+            # Unmatched identities are unknown, not proof of zero snaps/plays.
+            (snap_agg, SNAP_FEATURES, False),
+            (part_agg, PARTICIPATION_FEATURES, False),
             (positions, ("historical_position",), False),
         ]:
             if frame is None:

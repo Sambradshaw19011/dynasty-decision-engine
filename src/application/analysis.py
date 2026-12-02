@@ -108,6 +108,8 @@ def evaluate_trade(request,snapshot,league=None):
         team=teams.get(roster)
         side=[]
         for leg in legs:
+            if leg.scenario and (not team or leg.kind!="pick"):
+                raise DataError("Pick scenarios only apply to an owned pick with an unknown slot",422,"invalid_scenario")
             if leg.kind=="asset":
                 row=snapshot["assets"].get(leg.id)
                 if not row or not row["trade_eligible"]:
@@ -123,7 +125,12 @@ def evaluate_trade(request,snapshot,league=None):
                 owned=next((p for p in team["picks"] if p["id"]==leg.id),None) if team else None
                 if team and not owned:
                     raise DataError("That roster does not own this pick",422,"ownership")
-                row=snapshot["picks"].get(owned["valuation_id"] if owned else leg.id)
+                valuation_id=owned["valuation_id"] if owned else leg.id
+                if owned and leg.scenario:
+                    if owned["slot"] is not None:
+                        raise DataError("This pick already has a verified slot",422,"invalid_scenario")
+                    valuation_id=f"{owned['year']}-{owned['round']}-0-{leg.scenario}"
+                row=snapshot["picks"].get(valuation_id)
                 if not row:
                     raise DataError("The pick is outside the priced calendar",422,"unpriced_leg")
                 if not team:

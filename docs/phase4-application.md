@@ -79,7 +79,9 @@ from full-lineup ranks. Contender and rebuild labels are rank heuristics.
 Future pick ownership uses original roster IDs and transferred ownership.
 Completed pick exercises are excluded. A locked linear rookie draft order
 can determine an exact slot. Most future slots are unknown and use the round
-estimate. Estimates beyond the published calendar are unpriced.
+estimate. In a roster-aware trade, explicitly selected early, middle or
+late scenarios affect the package value. Roster draft capital retains the
+round estimate. Estimates beyond the published calendar are unpriced.
 
 Trade comparison adds raw values and divides by the linked player anchor.
 Horizon lineup effects and depth changes stay separate from that sum.

@@ -120,3 +120,13 @@ def test_retry_and_credential_isolation(client):
     root=Path("frontend")
     assert "SUPABASE_SERVICE_ROLE_KEY" not in "".join(p.read_text() for p in (root/"src").glob("*.tsx"))
     assert "SUPABASE_SERVICE_ROLE_KEY" not in client.get("/api/profile").text
+
+
+
+def test_roster_trade_scenario_and_duplicate_ownership(client):
+    owned={"kind":"pick","id":"2027-1-1","scenario":"early"}
+    result=client.post("/api/trades/evaluate",json=payload(side_a=[owned],
+        side_b=[{"kind":"asset","id":IDS[6]}],league_id="100",roster_a=1,roster_b=2))
+    assert result.status_code==200
+    assert "early" in result.json()["result"]["legs"][0][0]["name"]
+    assert client.post("/api/trades/evaluate",json=payload(side_a=[owned])).status_code==422

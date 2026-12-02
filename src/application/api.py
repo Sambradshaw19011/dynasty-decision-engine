@@ -39,6 +39,7 @@ class ImportRequest(BaseModel):
 class Leg(BaseModel):
     kind: Literal["asset","pick"]
     id: str = Field(pattern=r"^[A-Za-z0-9-]{1,64}$")
+    scenario: Literal["round","early","mid","late"]|None = None
 
 
 class TradeRequest(BaseModel):

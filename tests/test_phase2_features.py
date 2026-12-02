@@ -63,7 +63,7 @@ def test_reliable_historical_snap_crosswalk_and_ambiguous_name_exclusion():
          "position": "RB", "game_type": "REG"}
     ])], ignore_index=True)
     crosswalk2, _ = historical_roster(ambiguous, index, 2025)
-    assert not (crosswalk2._name == "absmith").any()
+    assert not (crosswalk2["_name"] == "absmith").any()
 
 
 def test_offensive_participation_only_regular_games():

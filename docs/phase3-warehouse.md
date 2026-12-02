@@ -1,0 +1,105 @@
+# Phase 3: warehouse-wide ML feature inventory and validation
+
+## What is actually covered
+
+The canonical Supabase warehouse has 17 public application/pipeline tables.
+Five immutable Parquet families in `nflverse-data` hold the historical bulk sources.
+Training uses **completed** 2005–2025 seasons; the ongoing 2026 season is
+not treated as a completed annual label. Backup, staging and recovery-test
+copies are never added as training observations.
+
+| Storage family | Seasons available | Current role |
+| --- | --- | --- |
+| `play_by_play/` | 22 (2005–2026) | Raw situational features; REG completed games only |
+| `feature_sources/weekly_rosters/` | 21 (2005–2025) | Historical player positions and source identity mapping |
+| `feature_sources/snap_counts/` | 13 (2013–2025) | Offensive snaps, snap share; unmatched values stay unknown |
+| `feature_sources/participation/` | 10 (2016–2025) | Observed offensive play participation; not individual routes |
+| `feature_sources/red_zone_player_games/` | 21 (2005–2025) | Rushing/receiving red-zone and goal-line opportunities |
+
+### PostgreSQL table responsibilities
+
+| Table | Contribution |
+| --- | --- |
+| `dim_player` | Canonical identity, age, draft capital, experience |
+| `dim_sleeper_player` | Sleeper identity and current league integration; **not** future-known historical status |
+| `bridge_player_ids` | Cross-system identities and ambiguous-match review |
+| `dim_season` | Season cutoff and current/incomplete season flag |
+| `dim_team` | Team identities and organization context |
+| `dim_game` | REG game membership, venue, opponent, scores, final-game eligibility |
+| `fact_player_weekly_stats` | Detailed weekly production, rates, volatility and trends |
+| `fact_player_weekly_injuries` | Historical injury report frequencies; not proven games missed |
+| `fact_calculated_player_weekly_scores` | League-specific fantasy scores, annual targets and baselines |
+| `fact_calculated_team_weekly_scores` | D/ST scoring and opponent context for future modeling |
+| `fact_team_fumble_events` | Canonical D/ST recovery classification, team ball-security context |
+| `fact_league_scoring_settings` | Scoring configuration and interpretation of labels |
+| `dim_fantasy_league` | League/roster context for personalized valuations |
+| `fact_scoring_calculation_runs` | Scoring version and canonical-run lineage, not an ML predictor |
+| `fact_pbp_game_ingestion_status` | Source-processing coverage and completeness, not an ML predictor |
+| `pipeline_runs` | Refresh/provenance audit and failure detection, not an ML predictor |
+| `dst_refresh_operations` | Defensive score recovery/backup audit, not an ML predictor |
+
+**Database usefulness does not require placing IDs, pipeline timestamps, credentials,
+ingestion diagnostics or current status into a historical prediction feature.**
+Doing so could introduce identifiers with no predictive meaning, duplicated samples,
+leakage or false historical information.
+
+## Implemented training architecture
+
+- `src/features/export_training.py` exports 52 explicitly allowlisted
+  annual inputs and season-aligned 2005–2024 next-season labels.
+- `src/ml/backtest.py` derives 32 additional exact-year historical features
+  and compares 10 model baselines using rolling origins.
+- `src/features/warehouse_features.py` derives 105 new columns, grouped as:
+  **46 weekly statistics, 30 weekly trends, 5 team/context metrics,
+  21 play-by-play situational metrics, and 3 snap-share metrics**.
+- `src/features/apply_warehouse.py` insists on an exact player-season
+  cohort match, writes isolated training datasets, and never overwrites
+  existing validated Phase 2 exports.
+- `src/ml/ablate_warehouse.py` compares each group and leave-one-out
+  variants, tuning Ridge alpha on 2016–2021 rolling origins, with
+  2022–2024 reported separately as previously inspected evaluation years.
+- Direct 2026–2028 historical-season models and discounted valuations
+  are **experimental research artifacts**; they are neither market trade
+  prices nor current 2026 in-season rankings.
+
+## Verified full run, December 2, 2026
+
+[Complete warehouse workflow](https://github.com/Sambradshaw19011/dynasty-decision-engine/actions/runs/46867714347)
+passed: unit tests, 21 annual source extracts, exact 11,713 player-season
+joins, 157 base+warehouse inputs, 981,797 non-null new feature values,
+group ablation, and experimental 2026–2028 horizon valuations.
+
+The first Ridge group-selection run chose team context and alpha 20
+based on 2016–2021 MAE (40.305 versus baseline alpha 50 at 40.378).
+That is only about 0.18% lower error. Its 2022–2024 MAE 37.887 was
+slightly *worse* than baseline 37.808. All 157 Ridge features were
+also worse in that selection window. Additional data is available,
+but the simple combined Ridge estimator has **not** demonstrated a
+reliable accuracy gain from the expansion.
+
+`extra_sum_fumbles` and `extra_sum_fumbles_lost` have zero non-null
+values throughout the archived weekly-stat feature coverage: no fake
+zero fills are made. Detailed offense participation is historical
+2016+ only. Play-by-play role-specific fields are structurally
+inapplicable for many other positions. Temporal eligibility requires
+each feature to be known as of its feature-season end.
+
+Promotion of a new model requires meaningful chronological improvement;
+the current 1% relative selection MAE rule is a conservative project
+engineering gate, **not** a statistical significance test or proof on a
+new untouched test set. No production model/league settings/scoring
+tables have been changed by this research.
+
+## Open work beyond this PR
+
+- Compare XGBoost/LightGBM/CatBoost and two-stage models on the expanded
+  feature store; run positional starter and rank-specific ablations.
+- Treat zero-observed-source columns as unavailable, inspect missingness
+  by year/position, improve participation/route matching and opponent
+  defensive context.
+- Build league-configurable dynasty replacement ranks, superflex and
+  TEP support, 2026 in-season models and rookies. Evaluate K/D/ST
+  separately instead of relabeling offensive player models.
+- Promote an ML model only after it wins a defensible out-of-time
+  evaluation, then add production inference/API integration and refresh
+  scheduling with source completeness/freshness gates.

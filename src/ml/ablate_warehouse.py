@@ -57,7 +57,15 @@ def run(data,out):
     out.mkdir(parents=True,exist_ok=True)
     metrics.to_csv(out/"ablation_metrics.csv",index=False)
     selection.to_csv(out/"ablation_selection.csv",index=False)
+    baseline_selection=selection[(selection.features=="base")&selection.alpha.eq(50)].iloc[0]
+    relative_gain=(baseline_selection.training_cv_mae-best.training_cv_mae)/baseline_selection.training_cv_mae
+    # Conservative engineering threshold; not a claim of statistical significance.
+    promote_candidate=bool(relative_gain>=0.01)
     report={"selected_group":best.features,"ridge_alpha":float(best.alpha),
+            "baseline_selection_mae":float(baseline_selection.training_cv_mae),
+            "relative_selection_gain":float(relative_gain),
+            "recommend_expanded_feature_promotion":promote_candidate,
+            "minimum_promotion_gain":0.01,
             "selected_on_feature_years":[2016,2021],
             "selection_mae":float(best.training_cv_mae),
             "previously_inspected_evaluation_years":[2022,2024],

@@ -6,7 +6,7 @@ const live=process.env.PLAYWRIGHT_LIVE==='1';
 test('publication, rankings, history and pick curve', async ({page})=>{
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'Dynasty overview'})).toBeVisible();
-  await expect(page.getByText(/Week \d+/)).toBeVisible();
+  await expect(page.getByText(/^Week \d+$/)).toBeVisible();
   await page.getByRole('link',{name:'Rankings',exact:true}).click();
   await page.getByLabel('Position').selectOption('D/ST');
   await expect(page.locator('tbody tr').first()).toBeVisible();
@@ -46,6 +46,14 @@ test('read-only launch roster and multi-asset trade',async ({page})=>{
   if(live){mkdirSync('test-results/screenshots',{recursive:true});await page.screenshot({path:'test-results/screenshots/trade.png',fullPage:true});}
   await page.getByRole('button',{name:/Remove /}).first().click();
   await expect(page.getByRole('button',{name:'Evaluate packages'})).toBeDisabled();
+  await page.getByLabel('Roster-aware comparison').check();
+  await expect(page.getByLabel('A roster').locator('option').nth(2)).toBeAttached();
+  await page.getByLabel('A roster').selectOption({index:1});
+  await page.getByLabel('B roster').selectOption({index:2});
+  await page.getByLabel('A add asset').selectOption({index:1});
+  await page.getByLabel('B add asset').selectOption({index:1});
+  await page.getByRole('button',{name:'Evaluate packages'}).click();
+  await expect(page.getByRole('heading',{name:/roster impact/})).toHaveCount(2);
 });
 
 test('mobile navigation and keyboard focus',async ({page})=>{

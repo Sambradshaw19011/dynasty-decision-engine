@@ -8,3 +8,5 @@
 - [technology-decisions.md](technology-decisions.md): technology choices and status
 
 - [Phase 4.1 draft pick valuation](phase4-draft-picks.md) documents the provisional production method and validation.
+
+- [Phase 4 application](phase4-application.md) contains local startup, the demo walkthrough, API and deployment instructions.

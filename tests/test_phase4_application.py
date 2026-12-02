@@ -1,0 +1,122 @@
+from itertools import permutations
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from src.application.analysis import optimize
+from src.application.api import app, warehouse
+from src.application.data import DataError, request
+from src.application.league import differences, owned_picks
+from application_fixture import CONFIG, IDS, PICK_RUN, RUN, SCORING, FixtureWarehouse, fixture_snapshot, install_fixture
+
+
+@pytest.fixture
+def client():
+    install_fixture()
+    with TestClient(app) as client:
+        yield client
+    app.dependency_overrides.clear()
+
+
+def payload(side_a=None,side_b=None,**fields):
+    return dict(player_run_id=RUN,pick_run_id=PICK_RUN,scoring_settings_id=SCORING,
+                side_a=side_a or [{"kind":"asset","id":IDS[0]}],
+                side_b=side_b or [{"kind":"pick","id":"2027-1-1-exact"}],**fields)
+
+
+def test_api_identity_pagination_and_history(client):
+    assert client.get("/api/health").json()=={"status":"ok"}
+    assert client.get("/api/ready").json()["status"]=="ready"
+    assert client.get("/api/assets?limit=101").status_code==422
+    rows=client.get("/api/assets?limit=2&offset=2").json()
+    assert rows["total"]==30 and len(rows["items"])==2
+    defenses=client.get("/api/rankings?pos=DST").json()["items"]
+    assert all(a["team_id"] and not a["player_id"] for a in defenses)
+    assert len(client.get(f"/api/assets/{IDS[5]}/projections").json()["items"])==4
+    assert client.get(f"/api/assets/{IDS[5]}/history").json()["total_points"]==10
+    assert client.get(f"/api/assets/{IDS[5]}/history?season=2030").status_code==422
+    assert client.get("/api/assets?team=BUF").json()["items"]==defenses
+
+
+def test_api_import_and_trade(client):
+    imported=client.post("/api/leagues/import",json={"username":"fixture"})
+    assert imported.json()["items"][0]["id"]=="100"
+    assert client.post("/api/leagues/import",json={"username":"x","league_id":"12"}).status_code==422
+    roster=client.get("/api/leagues/100/analysis").json()
+    assert roster["league"]["compatible"]
+    assert len(roster["analysis"]["teams"])==2
+    assert client.get("/api/rosters/1/analysis?league_id=100").json()["analysis"]["unpriced_assets"]==0
+    out=client.post("/api/trades/evaluate",json=payload()).json()["result"]
+    assert out["side_a_value"]==100 and out["side_b_value"]==30
+    out=client.post("/api/trades/evaluate",json=payload(side_b=[{"kind":"asset","id":IDS[6]}],
+        league_id="100",roster_a=1,roster_b=2))
+    assert out.status_code==200 and len(out.json()["result"]["teams"][0]["starter_deltas"])==4
+    out=client.post("/api/trades/evaluate",json=payload(side_b=[{"kind":"asset","id":IDS[1]}],
+        league_id="100",roster_a=1,roster_b=2))
+    assert out.json()["error"]["code"]=="ownership"
+
+
+def test_trade_duplicate_stale_out_of_calendar_and_limits(client):
+    duplicate={"kind":"asset","id":IDS[0]}
+    assert client.post("/api/trades/evaluate",json=payload(side_b=[duplicate])).json()["error"]["code"]=="duplicate_leg"
+    p=payload();p["pick_run_id"]=SCORING
+    assert client.post("/api/trades/evaluate",json=p).status_code==409
+    assert client.post("/api/trades/evaluate",json=payload(
+        side_b=[{"kind":"pick","id":"2032-1-1-exact"}])).json()["error"]["code"]=="unpriced_leg"
+    assert client.post("/api/trades/evaluate",content="x"*33000).status_code==413
+    assert client.post("/api/trades/evaluate",json=payload(side_b=[
+        {"kind":"pick","id":"2027-1-0-round"},{"kind":"pick","id":"2027-1-1-exact"}
+    ])).json()["error"]["code"]=="duplicate_leg"
+
+
+def test_stale_pick_response(client):
+    class Stale(FixtureWarehouse):
+        def snapshot(self):
+            s=super().snapshot()
+            s["profile"]["pick_status"]="stale"
+            s["picks"]={}
+            return s
+    app.dependency_overrides[warehouse]=Stale
+    response=client.get("/api/draft-picks").json()
+    assert response["status"]=="stale" and response["items"]==[]
+
+
+def test_lineup_optimizer_matches_exhaustive_fixture_and_handles_empty():
+    assets=list(fixture_snapshot()["assets"].values())[:8]
+    slots=["QB","SUPER_FLEX","K","D/ST"]
+    groups=[{"QB"},{"QB","RB","WR","TE"},{"K"},{"D/ST"}]
+    best=max(sum(a["projections"][0]["projected_points"] for a in chosen)
+             for chosen in permutations(assets,4) if all(a["position"] in group for a,group in zip(chosen,groups)))
+    actual=optimize(assets,slots,0)
+    assert actual["points"]==best
+    assert len({x["asset_id"] for x in actual["starters"]})==4
+    assert optimize([],slots,0)["filled"]==0
+
+
+def test_format_and_unknown_pick_order():
+    league=dict(total_rosters=2,roster_positions=["QB","SUPER_FLEX","K","DEF","BN"],scoring_settings={"rec":1,"bonus_rec_te":1})
+    assert not differences(league,CONFIG)
+    assert differences(dict(league,scoring_settings={"rec":.5}),CONFIG)
+    trade=dict(season="2027",round=1,roster_id=1,owner_id=2)
+    picks,unknown=owned_picks([1,2],1,2026,[trade,trade],[],fixture_snapshot()["picks"])
+    assert unknown==0
+    owned=next(p for p in picks[2] if p["id"]=="2027-1-1")
+    assert owned["slot"] is None and owned["valuation_id"]=="2027-1-0-round"
+    assert not any(p["id"]=="2027-1-1" for p in picks[1])
+
+
+def test_retry_and_credential_isolation(client):
+    statuses=iter([503,429,200])
+    source=httpx.Client(base_url="https://example.org/",transport=httpx.MockTransport(
+        lambda req:httpx.Response(next(statuses),json={"ok":True})))
+    assert request(source,"fixture")=={"ok":True}
+    source=httpx.Client(base_url="https://example.org/",transport=httpx.MockTransport(
+        lambda req:httpx.Response(504,json={"secret":"private"})))
+    with pytest.raises(DataError,match="temporarily unavailable") as caught:
+        request(source,"fixture")
+    assert "private" not in str(caught.value)
+    root=Path("frontend")
+    assert "SUPABASE_SERVICE_ROLE_KEY" not in "".join(p.read_text() for p in (root/"src").glob("*.tsx"))
+    assert "SUPABASE_SERVICE_ROLE_KEY" not in client.get("/api/profile").text

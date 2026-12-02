@@ -1,0 +1,59 @@
+"""Authorized read-only smoke. Run against the real ASGI app in CI."""
+import json
+import os
+
+from fastapi.testclient import TestClient
+from src.application.api import app
+
+
+def main():
+    assert os.environ.get("SUPABASE_SERVICE_ROLE_KEY"), "Live smoke requires server-only credentials"
+    with TestClient(app) as client:
+        def get(path):
+            response=client.get("/api"+path)
+            assert response.status_code==200,(path,response.status_code,response.text[:400])
+            return response.json()
+        def post(path,body):
+            response=client.post("/api"+path,json=body)
+            assert response.status_code==200,(path,response.status_code,response.text[:400])
+            return response.json()
+        assert get("/ready")["status"]=="ready"
+        record=get("/profile")
+        p=record["profile"]
+        assert p["pick_status"]=="current"
+        assert len(p["models"])>=3
+        for pos in ("QB","RB","WR","TE","K","D/ST"):
+            a=get("/assets?limit=1&pos="+pos)["items"][0]
+            assert len(get(f"/assets/{a['asset_id']}/projections")["items"])==4
+            assert (a["team_id"] is not None)==(pos=="D/ST")
+            if pos=="D/ST":
+                assert get(f"/assets/{a['asset_id']}/history")["status"]=="observed"
+        imported=post("/leagues/import",{"league_id":p["league_id"]})
+        assert imported["items"][0]["id"]==p["league_id"]
+        data=get(f"/leagues/{p['league_id']}/analysis")
+        assert data["league"]["compatible"],data["league"]["differences"]
+        assert len(data["analysis"]["teams"])==p["teams"]
+        a,b=data["league"]["teams"][:2]
+        def pick_asset(team):
+            return next(x["asset_id"] for x in team["members"] if x["trade_value"] is not None)
+        asset=get(f"/assets/{pick_asset(a)}")["asset"]
+        pick=get("/draft-picks?estimate=exact&limit=1")["items"][0]
+        base=dict(player_run_id=p["player_run_id"],pick_run_id=p["pick_run_id"],
+                  scoring_settings_id=p["scoring_settings_id"],side_a=[{"kind":"asset","id":asset["asset_id"]}])
+        free=post("/trades/evaluate",dict(base,side_b=[{"kind":"pick","id":pick["id"]}]))["result"]
+        aware=post("/trades/evaluate",dict(base,league_id=p["league_id"],roster_a=a["id"],roster_b=b["id"],
+                  side_b=[{"kind":"asset","id":pick_asset(b)}]))["result"]
+        assert len(aware["teams"])==2
+        dated=get(f"/rosters/{a['id']}/analysis?league_id={p['league_id']}")["analysis"]
+        print(json.dumps({"counts":record["counts"],"player_run":p["player_run_id"],"pick_run":p["pick_run_id"],
+              "cutoff":{"season":p["season_id"],"week":p["cutoff_week"]},
+              "trade":{"asset":asset["name"],"pick":pick["id"],"side_a":free["side_a_value"],
+                       "side_b":free["side_b_value"]},
+              "roster":{"id":a["id"],"priced":dated["priced_assets"],"unpriced":dated["unpriced_assets"],
+                        "starter_points":[h["points"] for h in dated["horizons"]],
+                        "filled":[h["filled"] for h in dated["horizons"]],
+                        "trade_delta":aware["teams"][0]["starter_deltas"]}},sort_keys=True))
+
+
+if __name__=="__main__":
+    main()

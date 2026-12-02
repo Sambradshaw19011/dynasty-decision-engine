@@ -60,6 +60,10 @@ def main():
             archive(bucket, "participation", season, nfl.load_participation(season))
         payload = bucket.download(f"play_by_play/{season}.parquet")
         cols = ["game_id", "season", "season_type", "yardline_100", "rush_attempt", "pass_attempt", "rusher_player_id", "receiver_player_id", "play_type"]
+        available = set(pq.ParquetFile(io.BytesIO(payload)).schema_arrow.names)
+        missing = set(cols) - available
+        if missing:
+            raise ValueError(f"PBP schema missing {sorted(missing)} for {season}; source fields: {sorted(available)}")
         pbp = pq.read_table(io.BytesIO(payload), columns=cols).to_pandas()
         aggregates = derive_red_zone(pbp)
         if aggregates.empty:

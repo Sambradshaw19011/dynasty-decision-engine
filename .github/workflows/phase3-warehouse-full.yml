@@ -39,6 +39,8 @@ jobs:
         run: python -m src.features.apply_warehouse --warehouse data/processed/phase3_warehouse
       - name: Chronological feature group ablation and Ridge tuning
         run: python -m src.ml.ablate_warehouse
+      - name: Compare advanced ML and two-stage modeling on expanded features
+        run: python -m src.ml.backtest --data data/processed/phase3_expanded --output data/processed/phase3_expanded_backtest
       - name: Regenerate direct 2026–2028 player projections and valuations
         run: python -m src.ml.project_horizons --data data/processed/phase3_expanded --output data/processed/phase3_expanded_projections
       - uses: actions/upload-artifact@v4
@@ -50,5 +52,6 @@ jobs:
             data/processed/phase3_warehouse/feature_groups.json
             data/processed/phase3_expanded/model_feature_columns.json
             data/processed/phase3_ablation/
+            data/processed/phase3_expanded_backtest/rolling_metrics.csv
             data/processed/phase3_expanded_projections/
           retention-days: 30

@@ -25,6 +25,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   audit:
+    concurrency:
+      group: annual-warehouse-export
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

@@ -25,9 +25,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   backfill:
+    concurrency:
+      group: annual-warehouse-export
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 150
-    # Export-heavy jobs serialize against each other at the database level.
     # This job retains the canonical full-history validation; do not remove it.
     steps:
       - uses: actions/checkout@v4

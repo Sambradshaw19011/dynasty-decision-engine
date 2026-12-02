@@ -230,7 +230,6 @@ def build_game_records(source_rows, valid_team_codes):
             "away_team_code": away_team,
             "home_score": home_score,
             "away_score": away_score,
-            "stadium_id": None,
             "game_type": game_type,
             "game_status": game_status,
             "neutral_site": get_neutral_site(row.get("location")),

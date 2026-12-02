@@ -1,0 +1,57 @@
+name: Phase 4.1 Draft Validation
+
+on:
+  pull_request:
+    paths:
+      - 'src/draft/**'
+      - 'tests/test_phase4_draft.py'
+      - 'tests/sql/phase4_draft_*.sql'
+      - 'database/migrations/009_phase4_draft_pick_valuation.sql'
+      - 'database/migrations/010_phase4_draft_pick_invariants.sql'
+      - '.github/workflows/phase4-draft-validation.yml'
+      - '.github/workflows/weekly-dst-refresh.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  draft-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            database
+            config
+            scripts
+            sql
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -c requirements-phase3.txt -r requirements.txt pyarrow xgboost lightgbm catboost
+      - run: python -m pytest -q
+      - name: Test disposable-database migration and publication contracts
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -f tests/sql/phase4_draft_fixture.sql \
+            -f database/migrations/009_phase4_draft_pick_valuation.sql \
+            -f database/migrations/010_phase4_draft_pick_invariants.sql \
+            -f tests/sql/phase4_draft_publication.sql

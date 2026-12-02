@@ -2,8 +2,8 @@ name: Phase 3 Rolling Backtest
 on:
   pull_request:
     paths:
-      - 'src/ml/backtest.py'
-      - 'tests/test_phase3_backtest.py'
+      - 'src/ml/**'
+      - 'tests/test_phase3_*.py'
       - '.github/workflows/phase3-backtest.yml'
   workflow_dispatch:
 permissions:
@@ -21,13 +21,16 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt pyarrow
-      - run: python -m pytest tests/test_phase3_backtest.py -q
+      - run: python -m pytest tests/test_phase3_backtest.py tests/test_phase3_valuation.py -q
       - run: python -m src.features.export_training --start 2005 --last-complete 2025
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       - run: python -m src.ml.backtest
+      - run: python -m src.ml.project_horizons
       - uses: actions/upload-artifact@v4
         with:
           name: phase3-rolling-backtest
-          path: data/processed/phase3_backtest/
+          path: |
+            data/processed/phase3_backtest/
+            data/processed/phase3_projections/

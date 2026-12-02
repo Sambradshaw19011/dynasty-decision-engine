@@ -1,0 +1,40 @@
+import pandas as pd
+import pytest
+from src.features.weekly_snapshots import snapshots, USAGE
+from src.ml.weekly_forecasts import prepare
+
+def fixture():
+    games=pd.DataFrame([dict(game_id=str(i),week=i,home_score=20,away_score=10) for i in (1,2,3)])
+    scores=pd.DataFrame([dict(player_id="p",game_id=str(i),week=i,calculated_points=i*10) for i in (1,2,3)])
+    stats=pd.DataFrame([dict(player_id="p",game_id=str(i),**{c:i for c in USAGE}) for i in (1,2,3)])
+    players=pd.DataFrame([dict(player_id="p",position="QB",birth_date="1990-01-01",rookie_season=2010)])
+    return scores,stats,games,players
+
+def test_cutoff():
+    s,u,g,p=fixture()
+    f,_=snapshots(s,u,g,p,2025,True)
+    assert f.iloc[0].points_to_date==10
+    assert f.iloc[0].remaining_points==50
+    s.loc[s.week.eq(3),"calculated_points"]=999
+    changed,_=snapshots(s,u,g,p,2025,True)
+    pd.testing.assert_series_equal(f.iloc[0].drop("remaining_points"),changed.iloc[0].drop("remaining_points"))
+
+def test_live_and_duplicates():
+    s,u,g,p=fixture()
+    g.loc[g.week.eq(3),"home_score"]=None
+    f,w=snapshots(s,u,g,p,2026,False)
+    assert w==2 and "remaining_points" not in f
+    with pytest.raises(ValueError,match="Duplicate"):
+        snapshots(pd.concat([s,s]),u,g,p,2026,False)
+
+def test_future_labels():
+    s,u,g,p=fixture()
+    frames=[]
+    for y in (2024,2025,2026):
+        f,_=snapshots(s,u,g,p,y,y<2026)
+        f["scoring_settings_id"]="s"
+        frames.append(f)
+    data=prepare(pd.concat(frames),2025)
+    assert data.loc[data.season_id.eq(2024),"future_1"].eq(60).all()
+    assert data.loc[data.season_id.eq(2026),"future_1"].isna().all()
+    assert data.loc[data.season_id.eq(2026),"prior_points"].eq(60).all()

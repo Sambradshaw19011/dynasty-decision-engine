@@ -1,0 +1,39 @@
+name: Phase 3 Player Prediction Models
+on:
+  pull_request:
+    paths:
+      - 'src/ml/**'
+      - 'src/features/export_training.py'
+      - 'tests/test_phase3_ml.py'
+      - '.github/workflows/phase3-ml.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phase3-player-ml-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt pyarrow joblib
+      - run: python -m pytest tests/test_phase3_ml.py -q
+      - name: Export enriched features
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m src.features.export_training --start 2005 --last-complete 2025
+      - name: Fit and evaluate production models
+        run: python -m src.ml.train_production
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase3-player-model-results
+          path: |
+            data/processed/phase3/
+            data/processed/phase2/model_feature_columns.json
+          retention-days: 30

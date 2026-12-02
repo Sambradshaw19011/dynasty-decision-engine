@@ -1,0 +1,7 @@
+# Match training and inference artifact dependencies across runners.
+joblib==1.5.2
+numpy==2.2.6
+pandas==2.3.3
+pyarrow==20.0.0
+scikit-learn==1.7.2
+scipy==1.15.3

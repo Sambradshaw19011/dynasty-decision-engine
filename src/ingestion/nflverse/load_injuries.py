@@ -9,11 +9,19 @@ from supabase import create_client
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("--start",type=int,required=True)
-    p.add_argument("--end",type=int,required=True)
+    p.add_argument("--start",type=int)
+    p.add_argument("--end",type=int)
+    p.add_argument("--current", action="store_true", help="Use the current warehouse season")
     a=p.parse_args()
+    if a.current and (a.start is not None or a.end is not None):
+        p.error("--current cannot be combined with --start or --end")
+    if not a.current and (a.start is None or a.end is None or a.start > a.end):
+        p.error("Provide --current or a valid --start and --end range")
     load_dotenv()
     c=create_client(os.environ["SUPABASE_URL"],os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    if a.current:
+        current = c.table("dim_season").select("season_id").eq("is_current", True).single().execute().data
+        a.start = a.end = current["season_id"]
     mapping={}
     for offset in range(0,100000,1000):
         batch=c.table("dim_player").select("player_id,gsis_id").order("player_id").range(offset,offset+999).execute().data

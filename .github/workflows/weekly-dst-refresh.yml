@@ -4,6 +4,14 @@ on:
     - cron: "0 14 * * 2"
     - cron: "0 14 * * 5"
   workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [refresh, train-and-publish, publish]
+        default: refresh
+      season:
+        type: number
+        default: 2026
 permissions:
   contents: read
 concurrency:
@@ -11,10 +19,19 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
+    if: github.event_name == 'schedule' || inputs.operation == 'refresh'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            config
+            scripts
+            database
+            sql
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -22,14 +39,30 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyarrow
+          pip install -c requirements-phase3.txt -r requirements.txt pyarrow
       - name: Refresh schedule and weekly player statistics
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
+          python -m src.ingestion.nflverse.load_teams --load
+          python -m src.ingestion.nflverse.load_players --insert-current
           python -m src.ingestion.nflverse.load_schedules --load
           python -m src.ingestion.nflverse.load_weekly_stats --load --weeks 5
+      - name: Refresh current-season injury reports and roster
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python -m src.ingestion.nflverse.load_injuries --current
+          roster_dir="$RUNNER_TEMP/phase3-rosters"
+          python -m src.ml.asset_inference stage-roster --output "$roster_dir"
+          echo "PHASE3_ROSTER_DIR=$roster_dir" >> "$GITHUB_ENV"
+      - name: Refresh recent offensive and kicker fantasy scores
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m src.ingestion.nflverse.refresh_player_scores --load --weeks 5
       - name: Refresh PBP fumbles and D/ST scores
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -37,8 +70,58 @@ jobs:
           PBP_INSPECT_SECRET: ${{ secrets.PBP_INSPECT_SECRET }}
           DST_SCORING_SETTINGS_ID: ${{ secrets.DST_SCORING_SETTINGS_ID }}
         run: python -m src.ingestion.nflverse.weekly_dst_automation
-      - name: Refresh recent offensive fantasy scores
+      - name: Validate completed week and publish forecasts
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: python -m src.ingestion.nflverse.refresh_player_scores --load --weeks 5
+        run: python -m src.ml.asset_inference publish
+
+  projections:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation != 'refresh'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      FORECAST_SEASON: ${{ inputs.season }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            config
+            scripts
+            database
+            sql
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-phase3.txt
+      - run: pip install -c requirements-phase3.txt -r requirements.txt pyarrow
+      - name: Test weekly forecasting contract
+        run: python -m pytest tests/test_phase3_weekly.py tests/test_phase3_valuation.py tests/test_phase3_special_teams.py -q
+      - name: Sync current-season reference players
+        if: inputs.operation == 'train-and-publish'
+        run: python -m src.ingestion.nflverse.load_players --insert-current
+      - name: Stage one current roster for training and publication
+        run: |
+          roster_dir="$RUNNER_TEMP/phase3-rosters"
+          python -m src.ml.asset_inference stage-roster --season "$FORECAST_SEASON" --output "$roster_dir"
+          echo "PHASE3_ROSTER_DIR=$roster_dir" >> "$GITHUB_ENV"
+      - name: Train and register kicker and team-defense models
+        if: inputs.operation == 'train-and-publish'
+        run: python -m src.ml.asset_inference train --season "$FORECAST_SEASON"
+      - name: Publish latest validated results
+        run: python -m src.ml.asset_inference publish --season "$FORECAST_SEASON"
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.operation == 'train-and-publish'
+        with:
+          name: weekly-validation
+          path: |
+            data/processed/special_teams/*/weekly_feature_coverage.csv
+            data/processed/special_teams/*/manifest.json
+            data/processed/special_teams/*/weekly_backtests.csv

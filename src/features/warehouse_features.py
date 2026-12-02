@@ -16,11 +16,14 @@ VOLUME="""sacks_suffered sack_yards_lost sack_fumbles sack_fumbles_lost passing_
 RATES="passing_cpoe pacr racr".split()
 TREND="attempts passing_yards carries rushing_yards targets receptions receiving_yards target_share air_yards_share wopr".split()
 
-def pages(client,table,columns,year,order,regular=True):
+def pages(client,table,columns,year,order,regular=True,*,player_ids=None):
     rows=[]
-    for offset in range(0,1000000,1000):
+    offset = 0
+    while offset < 1_000_000:
         q=client.table(table).select(",".join(columns)).eq("season_id",year)
         if regular:q=q.eq("season_type","REG")
+        if player_ids is not None:
+            q = q.in_("player_id", player_ids)
         for key in order:q=q.order(key)
         for attempt in range(4):
             try:
@@ -33,7 +36,9 @@ def pages(client,table,columns,year,order,regular=True):
                 print(f"Timeout retrieving {table} season {year}, offset {offset}; retry {attempt+1}/3 after {seconds}s",flush=True)
                 time.sleep(seconds)
         rows.extend(batch)
-        if len(batch)<1000:return pd.DataFrame(rows,columns=columns)
+        if not batch:
+            return pd.DataFrame(rows, columns=columns)
+        offset += len(batch)
     raise ValueError("Pagination limit exceeded")
 
 def weekly_features(w):

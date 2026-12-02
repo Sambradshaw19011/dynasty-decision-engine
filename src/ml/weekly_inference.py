@@ -27,6 +27,7 @@ def load_bundle(artifact, manifest):
             raise ValueError(f"Model requires {package}=={expected}")
     bundle = joblib.load(io.BytesIO(artifact))
     if (bundle["features"] != manifest["features"]
+            or ("positions" in manifest and list(bundle["positions"]) != manifest["positions"])
             or bundle["last_complete"] != manifest["training_through"]
             or bundle["scoring_settings_id"] != manifest["scoring_settings_id"]):
         raise ValueError("Model metadata does not match the registry")
@@ -35,7 +36,10 @@ def load_bundle(artifact, manifest):
 
 def register(client, path):
     manifest = json.loads((path / "manifest.json").read_text())
-    if len(manifest["holdout_metrics"]) != 16 or len(manifest["selection"]) != 16:
+    positions = manifest.get("positions", ["QB", "RB", "WR", "TE"])
+    pairs = {(target, position) for target in TARGETS for position in positions}
+    if ({(row["target"], row["position"]) for row in manifest["holdout_metrics"]} != pairs
+            or set(manifest["selection"]) != {f"{target}/{position}" for target, position in pairs}):
         raise ValueError("Artifact lacks complete holdout evaluation")
     artifact = (path / "weekly_models.joblib").read_bytes()
     load_bundle(artifact, manifest)
@@ -71,7 +75,9 @@ def publish(client, season, setting, discount):
         "fantasy_league_id", configuration[0]["fantasy_league_id"]).single().execute().data
     registry = client.table("dim_projection_model_version").select("artifact_path,manifest").eq(
         "scoring_settings_id", setting).eq("training_through", season - 1).order(
-        "created_at", desc=True).order("model_version").limit(1).execute().data
+        "created_at", desc=True).order("model_version").execute().data
+    registry = [row for row in registry if set(row["manifest"].get("positions", ("QB", "RB", "WR", "TE")))
+                == {"QB", "RB", "WR", "TE"}]
     if not registry:
         raise ValueError("No validated weekly model registered for the season and scoring settings")
     registry = registry[0]

@@ -45,9 +45,23 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
+          python -m src.ingestion.nflverse.load_teams --load
           python -m src.ingestion.nflverse.load_players --insert-current
           python -m src.ingestion.nflverse.load_schedules --load
           python -m src.ingestion.nflverse.load_weekly_stats --load --weeks 5
+      - name: Refresh current-season injury reports
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          year=$(date +%Y)
+          if [ "$(date +%m)" -le 2 ]; then year=$((year-1)); fi
+          python -m src.ingestion.nflverse.load_injuries --start "$year" --end "$year"
+      - name: Refresh recent offensive and kicker fantasy scores
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m src.ingestion.nflverse.refresh_player_scores --load --weeks 5
       - name: Refresh PBP fumbles and D/ST scores
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -55,16 +69,11 @@ jobs:
           PBP_INSPECT_SECRET: ${{ secrets.PBP_INSPECT_SECRET }}
           DST_SCORING_SETTINGS_ID: ${{ secrets.DST_SCORING_SETTINGS_ID }}
         run: python -m src.ingestion.nflverse.weekly_dst_automation
-      - name: Refresh recent offensive fantasy scores
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: python -m src.ingestion.nflverse.refresh_player_scores --load --weeks 5
       - name: Validate completed week and publish forecasts
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: python -m src.ml.weekly_inference publish
+        run: python -m src.ml.asset_inference publish
 
   projections:
     if: github.event_name == 'workflow_dispatch' && inputs.operation != 'refresh'
@@ -93,23 +102,20 @@ jobs:
             requirements-phase3.txt
       - run: pip install -c requirements-phase3.txt -r requirements.txt pyarrow
       - name: Test weekly forecasting contract
-        run: python -m pytest tests/test_phase3_weekly.py tests/test_phase3_valuation.py -q
+        run: python -m pytest tests/test_phase3_weekly.py tests/test_phase3_valuation.py tests/test_phase3_special_teams.py -q
       - name: Sync current-season reference players
         if: inputs.operation == 'train-and-publish'
         run: python -m src.ingestion.nflverse.load_players --insert-current
-      - name: Train and validate versioned models
+      - name: Train and register kicker and team-defense models
         if: inputs.operation == 'train-and-publish'
-        run: |
-          python -m src.features.weekly_snapshots --start 2005 --last-complete "$((FORECAST_SEASON - 1))" --current "$FORECAST_SEASON" --output data/processed/weekly
-          python -m src.ml.weekly_forecasts --snapshots data/processed/weekly/weekly_snapshots.parquet --last-complete "$((FORECAST_SEASON - 1))" --output data/processed/weekly_forecasts
-          python -m src.ml.weekly_inference register --artifact-dir data/processed/weekly_forecasts
+        run: python -m src.ml.asset_inference train --season "$FORECAST_SEASON"
       - name: Publish latest validated results
-        run: python -m src.ml.weekly_inference publish --season "$FORECAST_SEASON"
+        run: python -m src.ml.asset_inference publish --season "$FORECAST_SEASON"
       - uses: actions/upload-artifact@v4
         if: always() && inputs.operation == 'train-and-publish'
         with:
           name: weekly-validation
           path: |
-            data/processed/weekly/weekly_feature_coverage.csv
-            data/processed/weekly_forecasts/manifest.json
-            data/processed/weekly_forecasts/weekly_backtests.csv
+            data/processed/special_teams/*/weekly_feature_coverage.csv
+            data/processed/special_teams/*/manifest.json
+            data/processed/special_teams/*/weekly_backtests.csv

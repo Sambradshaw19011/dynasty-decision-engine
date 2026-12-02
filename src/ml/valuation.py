@@ -43,19 +43,26 @@ LEAGUE_SLOTS = {
     "REC_FLEX": {"WR", "TE"},
     "WRRB_FLEX": {"WR", "RB"},
 }
+SPECIAL_SLOTS = {"K": {"K"}, "D/ST": {"D/ST"}}
+POSITION_ALIASES = {"DEF": "D/ST", "DST": "D/ST", "D/ST": "D/ST"}
 OTHER_SLOTS = {"BN", "IR", "TAXI", "K", "DEF", "DL", "LB", "DB", "IDP_FLEX"}
 
 
-def value_weekly_players(projections, teams, roster_positions, discount=0.85):
+def value_weekly_players(projections, teams, roster_positions, discount=0.85, *, expanded=False):
     """Allocate league starters and value points above the best unassigned player."""
     from scipy.optimize import linear_sum_assignment
 
     keys = ["player_id", "position"]
     if not isinstance(teams, int) or teams < 1 or not 0 < discount <= 1:
         raise ValueError("Invalid valuation configuration")
-    if set(roster_positions) - LEAGUE_SLOTS.keys() - OTHER_SLOTS:
+    lineup = LEAGUE_SLOTS
+    if expanded:
+        roster_positions = [POSITION_ALIASES.get(slot, slot) for slot in roster_positions]
+        lineup = {**LEAGUE_SLOTS, **SPECIAL_SLOTS}
+    if set(roster_positions) - lineup.keys() - OTHER_SLOTS:
         raise ValueError("Unknown lineup slot")
-    slots = [LEAGUE_SLOTS[slot] for slot in roster_positions if slot in LEAGUE_SLOTS] * teams
+    slots = [lineup[slot] for slot in roster_positions if slot in lineup] * teams
+    eligible_positions = set().union(*slots)
     if not slots:
         raise ValueError("No eligible starting slots")
     horizons = {0, 1, 2, 3}
@@ -77,14 +84,17 @@ def value_weekly_players(projections, teams, roster_positions, discount=0.85):
         available = players.iloc[np.setdiff1d(np.arange(len(players)), assigned)]
         replacement = available.groupby("position").projected_points.max()
         players["replacement_points"] = players.position.map(replacement)
-        if players.replacement_points.isna().any():
+        players["trade_eligible"] = players.position.isin(eligible_positions) if expanded else True
+        players.loc[~players.trade_eligible, "replacement_points"] = np.nan
+        if players.loc[players.trade_eligible, "replacement_points"].isna().any():
             raise ValueError("Missing unassigned positional replacement players")
-        players["value"] = (players.projected_points - players.replacement_points).clip(lower=0) * discount**horizon
+        players["value"] = (players.projected_points - players.replacement_points).clip(lower=0).fillna(0) * discount**horizon
         values.append(players)
     detail = pd.concat(values, ignore_index=True)
-    result = detail.groupby(keys, as_index=False).value.sum()
+    result = detail.groupby(keys + ["trade_eligible"], as_index=False).value.sum()
     result = result.sort_values(["value", "player_id"], ascending=[False, True]).reset_index(drop=True)
-    result["overall_rank"] = result.index + 1
+    result["overall_rank"] = pd.Series(pd.NA, index=result.index, dtype="Int64")
+    result.loc[result.trade_eligible, "overall_rank"] = np.arange(1, result.trade_eligible.sum() + 1)
     result["position_rank"] = result.groupby("position").cumcount() + 1
     maximum = result.value.max()
     result["trade_value"] = 100 * result.value / maximum if maximum > 0 else 0.0

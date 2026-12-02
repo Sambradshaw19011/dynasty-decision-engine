@@ -19,6 +19,7 @@ from threadpoolctl import threadpool_limits
 
 KEY = ["player_id", "scoring_settings_id"]
 RANKS = {"QB": 12, "RB": 24, "WR": 36, "TE": 12}
+ASSET_RANKS = {"K": 12, "D/ST": 12}
 TARGETS = ("remaining_points", "future_1", "future_2", "future_3")
 GAME_TARGETS = ("remaining_games_observed", "games_1", "games_2", "games_3")
 CANDIDATES = ("baseline", "ridge", "boosting", "two_stage")
@@ -67,7 +68,7 @@ def player_group(frame):
 
 def fit_model(train, cols, horizon, kind):
     target = TARGETS[horizon]
-    if kind == "baseline":
+    if kind in ("baseline", "recent", "prior", "weighted"):
         return None
     if kind == "two_stage":
         games = GAME_TARGETS[horizon]
@@ -86,6 +87,15 @@ def predict_model(frame, cols, horizon, kind, fitted):
         games_last_year = np.where(frame.season_id.ge(2022), 17, 16)
         rate = frame.ppg.fillna(frame.prior_points / games_last_year).fillna(0)
         values = rate * opportunities
+    elif kind in ("recent", "prior", "weighted"):
+        lags = frame[["prior_points", "prior_2_points", "prior_3_points"]].copy()
+        for lag, column in enumerate(lags, 1):
+            lags[column] = lags[column] / np.where(frame.season_id.sub(lag).ge(2021), 17, 16)
+        weights = np.array([.55, .30, .15])
+        weighted = lags.mul(weights).sum(axis=1, min_count=1) / lags.notna().mul(weights).sum(axis=1)
+        rate = {"recent": frame.last3_ppg.fillna(frame.ppg),
+                "prior": lags.prior_points, "weighted": weighted}[kind]
+        values = rate.fillna(frame.ppg).fillna(weighted).fillna(0) * opportunities
     elif kind == "two_stage":
         games, rate = fitted
         values = np.clip(games.predict(frame[cols]), 0, opportunities) * np.maximum(rate.predict(frame[cols]), 0)
@@ -94,7 +104,7 @@ def predict_model(frame, cols, horizon, kind, fitted):
     return np.where(np.asarray(opportunities) == 0, 0, np.maximum(values, 0))
 
 
-def ranking_metrics(frame, prediction, target):
+def ranking_metrics(frame, prediction, target, ranks=RANKS):
     correlations, overlaps = [], []
     for (_, pos), group in frame.groupby(["cutoff_week", "position"]):
         if len(group) < 2:
@@ -102,7 +112,7 @@ def ranking_metrics(frame, prediction, target):
         a, b = group[prediction], group[target]
         if a.nunique() > 1 and b.nunique() > 1:
             correlations.append(a.rank().corr(b.rank()))
-        k = RANKS[pos]
+        k = ranks[pos]
         if len(group) >= k and b.nunique() > 1:
             ordered = group.sort_values("player_id")
             predicted = set(ordered.nlargest(k, prediction).player_id)
@@ -113,16 +123,16 @@ def ranking_metrics(frame, prediction, target):
                 ranking_groups=len(correlations), top_k_groups=len(overlaps))
 
 
-def evaluate(frame, prediction, target):
+def evaluate(frame, prediction, target, ranks=RANKS):
     error = frame[prediction] - frame[target]
     starters = pd.concat([
-        group.sort_values("player_id").nlargest(RANKS[pos], target)
+        group.sort_values("player_id").nlargest(ranks[pos], target)
         for (_, pos), group in frame.groupby(["cutoff_week", "position"])
     ])
     return dict(n=len(frame), mae=error.abs().mean(), rmse=np.sqrt(error.pow(2).mean()),
                 bias=error.mean(), r2=r2_score(frame[target], frame[prediction]) if len(frame) > 1 else None,
                 starter_mae=(starters[prediction] - starters[target]).abs().mean(),
-                **ranking_metrics(frame, prediction, target))
+                **ranking_metrics(frame, prediction, target, ranks))
 
 
 def apply_models(frame, bundle):
@@ -152,13 +162,15 @@ def apply_models(frame, bundle):
 def entry_for(train, target, pos, kind, fit):
     limited = train[train.position.eq(pos) & train.player_group.eq("limited_history")]
     if limited.empty:
-        raise ValueError(f"No historical limited-history cohort for {pos}/{target}")
+        if pos != "D/ST":
+            raise ValueError(f"No historical limited-history cohort for {pos}/{target}")
+        limited = train[train.position.eq(pos)]
     return dict(kind=kind, model=fit,
                 limited_history=limited.groupby("cutoff_week")[target].mean().clip(lower=0).to_dict(),
                 limited_history_default=max(0.0, limited[target].mean()))
 
 
-def train_models(data, last_complete):
+def train_models(data, last_complete, ranks=RANKS, candidates=CANDIDATES):
     data = prepare(data, last_complete)
     settings = data.scoring_settings_id.unique()
     if len(settings) != 1:
@@ -176,14 +188,14 @@ def train_models(data, last_complete):
             test = eligible[eligible.season_id.eq(year)].copy()
             if train.empty or test.empty:
                 raise ValueError(f"Missing chronological fold {year}/{target}")
-            for kind in CANDIDATES:
+            for kind in candidates:
                 fitted = fit_model(train, cols, horizon, kind)
                 test[kind] = predict_model(test, cols, horizon, kind, fitted)
             # Only rank candidates whose outcome seasons ended before this fold.
             past = pd.DataFrame([row for row in history if row["season"] + horizon < year])
             for pos, group in test.groupby("position"):
-                for kind in CANDIDATES:
-                    stats = evaluate(group, kind, target)
+                for kind in candidates:
+                    stats = evaluate(group, kind, target, ranks)
                     record = dict(target=target, season=year, position=pos, model=kind, group="all", **stats)
                     evaluation.append(record)
                     history.append(record)
@@ -199,23 +211,23 @@ def train_models(data, last_complete):
                 for label, subset in [("all", group), *group.groupby("player_group")]:
                     evaluation.append(dict(target=target, season=year, position=pos,
                                            model="policy", group=label, selected=selected,
-                                           **evaluate(subset, "policy", target)))
+                                           **evaluate(subset, "policy", target, ranks)))
         scores = pd.DataFrame(history)
-        for pos in RANKS:
+        for pos in ranks:
             selected = scores[scores.position.eq(pos)].groupby("model").mae.mean().idxmin()
             key = (target, selected)
             if key not in models:
                 models[key] = fit_model(eligible, cols, horizon, selected)
             models[target, pos] = entry_for(eligible, target, pos, selected, models[key])
         print(f"Validated horizon {horizon}", flush=True)
-    return dict(features=cols, models={key: models[key] for key in models if key[1] in RANKS},
-                positions=tuple(RANKS), scoring_settings_id=str(settings[0]),
+    return dict(features=cols, models={key: models[key] for key in models if key[1] in ranks},
+                positions=tuple(ranks), scoring_settings_id=str(settings[0]),
                 last_complete=last_complete), pd.DataFrame(evaluation)
 
 
-def run(data, last_complete, output):
+def run(data, last_complete, output, *, ranks=RANKS, candidates=CANDIDATES):
     with threadpool_limits(limits=2):
-        bundle, metrics = train_models(data, last_complete)
+        bundle, metrics = train_models(data, last_complete, ranks, candidates)
     live = prepare(data, last_complete)
     live = live[live.season_id.eq(last_complete + 1)]
     live = live[live.cutoff_week.eq(live.cutoff_week.max())]
@@ -237,11 +249,15 @@ def run(data, last_complete, output):
     manifest = dict(
         model_version=checksum, sha256=checksum, training_through=last_complete,
         scoring_settings_id=bundle["scoring_settings_id"], features=bundle["features"],
+        positions=list(bundle["positions"]),
+        asset_type="team_defense" if "D/ST" in ranks else "player",
         dependencies={package: version(package) for package in DEPENDENCIES},
         selection={f"{target}/{pos}": entry["kind"] for (target, pos), entry in bundle["models"].items()},
         holdout_metrics=policy.groupby(["target", "position"])[["mae", "rmse", "bias", "r2",
                        "spearman", "top_k_overlap", "starter_mae"]].mean().reset_index().to_json(orient="records"),
     )
+    summary = metrics[metrics.group.eq("all")].groupby(["target", "position", "model"])[["mae", "n"]].mean()
+    manifest["candidate_metrics"] = json.loads(summary.reset_index().to_json(orient="records"))
     manifest["holdout_metrics"] = json.loads(manifest["holdout_metrics"])
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return projections, metrics

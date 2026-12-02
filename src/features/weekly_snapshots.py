@@ -10,9 +10,13 @@ from src.features.enrich_usage import BUCKET, load_snapshot, normalize_team
 
 KEY = ["player_id", "game_id"]
 USAGE = ["attempts", "carries", "targets", "passing_yards", "rushing_yards", "receiving_yards", "receptions", "completions", "passing_tds", "passing_interceptions", "rushing_tds", "receiving_tds", "passing_epa", "rushing_epa", "receiving_epa", "target_share", "air_yards_share", "wopr"]
+KICKING = ["fg_att", "fg_made", "fg_missed", "fg_blocked", "pat_att", "pat_made", "pat_missed"] + [
+    f"fg_{result}_{distance}" for result in ("made", "missed")
+    for distance in ("0_19", "20_29", "30_39", "40_49", "50_plus")
+]
 POSITIONS = ["QB", "RB", "WR", "TE"]
 
-def snapshots(scores, stats, games, players, season, complete, injuries=None, roster=None, latest_only=False):
+def snapshots(scores, stats, games, players, season, complete, injuries=None, roster=None, latest_only=False, *, positions=POSITIONS, usage=USAGE):
     games = games.copy()
     if games.game_id.duplicated().any() or scores.duplicated(KEY).any():
         raise ValueError("Duplicate canonical game or score keys")
@@ -32,8 +36,8 @@ def snapshots(scores, stats, games, players, season, complete, injuries=None, ro
     # Follow the canonical annual feature function: eligible weekly stats
     # define the cohort; absent canonical scores are observed zeros.
     stats = stats[stats.game_id.isin(valid.game_id)].copy()
-    stats[USAGE] = stats[USAGE].apply(pd.to_numeric, errors="raise")
-    u = stats.groupby(KEY)[USAGE].sum(min_count=1).reset_index()
+    stats[usage] = stats[usage].apply(pd.to_numeric, errors="raise")
+    u = stats.groupby(KEY)[usage].sum(min_count=1).reset_index()
     s = u.merge(valid[["game_id","week"]],on="game_id",validate="many_to_one")
     metadata = players.set_index("player_id").reindex(
         columns=["position", "birth_date", "rookie_season", "draft_year", "draft_round", "draft_pick"]
@@ -52,7 +56,7 @@ def snapshots(scores, stats, games, players, season, complete, injuries=None, ro
         raise ValueError("Nonfinite score")
     s = s.sort_values(["week","game_id"])
     frames=[]
-    usage_columns = ["calculated_points", *USAGE]
+    usage_columns = ["calculated_points", *usage]
     schedule = None
     if {"home_team_code", "away_team_code"}.issubset(games):
         schedule = pd.concat([
@@ -68,10 +72,17 @@ def snapshots(scores, stats, games, players, season, complete, injuries=None, ro
             recent = g.tail(n).groupby("player_id")[usage_columns].mean()
             f[f"last{n}_ppg"] = recent.calculated_points
             if n == 3:
-                f = f.join(recent[USAGE].add_suffix("_recent3"))
-        f = f.join(g[USAGE].mean().add_suffix("_per_game"))
+                f = f.join(recent[usage].add_suffix("_recent3"))
+        f = f.join(g[usage].mean().add_suffix("_per_game"))
         for numerator, denominator, name in [("passing_yards","attempts","yards_per_attempt"),("rushing_yards","carries","yards_per_carry"),("receiving_yards","targets","yards_per_target"),("receptions","targets","catch_rate")]:
-            f[name]=g[numerator].sum(min_count=1)/g[denominator].sum(min_count=1).replace(0,np.nan)
+            if numerator in usage and denominator in usage:
+                f[name]=g[numerator].sum(min_count=1)/g[denominator].sum(min_count=1).replace(0,np.nan)
+        if "fg_att" in usage:
+            total = g[usage].sum(min_count=1)
+            recent = g.tail(3).groupby("player_id")[usage].sum(min_count=1)
+            for prefix, summary in [("season", total), ("recent3", recent)]:
+                for kind in ("fg", "pat"):
+                    f[f"{prefix}_{kind}_accuracy"] = summary[f"{kind}_made"] / summary[f"{kind}_att"].replace(0, np.nan)
         f["weeks_since_score"]=week-g.week.max()
         if roster is not None:
             population = roster[roster.week.eq(week)].set_index("player_id")
@@ -96,7 +107,7 @@ def snapshots(scores, stats, games, players, season, complete, injuries=None, ro
             f["position_competitors"] = population.groupby(["team", "position"], dropna=False).team.transform("size") - 1
         else:
             f["position"] = metadata.position
-        f = f[f.position.isin(POSITIONS)].join(metadata.drop(columns="position"))
+        f = f[f.position.isin(positions)].join(metadata.drop(columns="position"))
         known_draft = pd.to_numeric(f.pop("draft_year"), errors="coerce").le(season)
         f.loc[~known_draft, ["draft_round", "draft_pick"]] = np.nan
         f["age"]=(pd.Timestamp(season,9,1)-pd.to_datetime(f.pop("birth_date"),errors="coerce")).dt.days/365.25
@@ -119,7 +130,7 @@ def snapshots(scores, stats, games, players, season, complete, injuries=None, ro
         frames.append(f.reset_index())
     return pd.concat(frames,ignore_index=True),cutoff
 
-def roster_rows(client, players, sleeper_ids, year, cutoff_weeks, *, current=False):
+def roster_rows(client, players, sleeper_ids, year, cutoff_weeks, *, current=False, positions=POSITIONS):
     roster = None if current else load_snapshot(client.storage.from_(BUCKET), "weekly_rosters", year)
     if roster is None or not cutoff_weeks.issubset(roster.loc[roster.game_type.eq("REG"), "week"]):
         url = f"https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_{year}.parquet"
@@ -128,7 +139,7 @@ def roster_rows(client, players, sleeper_ids, year, cutoff_weeks, *, current=Fal
     if not mapping.index.is_unique:
         raise ValueError("Ambiguous canonical GSIS IDs")
     roster = roster.loc[
-        roster.game_type.eq("REG") & roster.position.isin(POSITIONS) &
+        roster.game_type.eq("REG") & roster.position.isin(positions) &
         roster.status.isin(["ACT", "DEV", "INA", "RES", "SUS", "PUP", "NFI"])
     ].copy()
     roster["team"] = normalize_team(roster.team)
@@ -150,7 +161,7 @@ def roster_rows(client, players, sleeper_ids, year, cutoff_weeks, *, current=Fal
             .drop_duplicates(["week", "player_id"], keep="last"))
 
 
-def run(client,start,last_complete,current,output, *, latest_only=False, setting=None):
+def run(client,start,last_complete,current,output, *, latest_only=False, setting=None, positions=POSITIONS):
     settings = client.table("fact_league_scoring_settings").select("scoring_settings_id").eq("is_current", True)
     if setting:
         settings = settings.eq("scoring_settings_id", setting)
@@ -182,6 +193,7 @@ def run(client,start,last_complete,current,output, *, latest_only=False, setting
                 raise ValueError("Ambiguous primary Sleeper mapping")
             sleeper_ids[source_id] = player_id
         offset += len(batch)
+    usage = KICKING if tuple(positions) == ("K",) else USAGE
     frames=[]
     for year in range(start,current+1):
         games=pages(client,"dim_game",["game_id","week","home_score","away_score","home_team_code","away_team_code"],year,["game_id"])
@@ -189,13 +201,13 @@ def run(client,start,last_complete,current,output, *, latest_only=False, setting
         scores=scores[scores.scoring_settings_id.eq(setting)]
         if scores.empty:
             raise ValueError(f"No canonical scores for {year}")
-        stats=pages(client,"fact_player_weekly_stats",["weekly_stat_id","player_id","game_id"]+USAGE,year,["weekly_stat_id"])
+        stats=pages(client,"fact_player_weekly_stats",["weekly_stat_id","player_id","game_id"]+usage,year,["weekly_stat_id"])
         injuries=pages(client,"fact_player_weekly_injuries",["player_id","week","report_status","report_hash","source_player_id"],year,["week","source_player_id","report_hash"])
         finalized = games.home_score.notna() & games.away_score.notna()
         required_weeks = set(games.loc[finalized, "week"])
-        roster = roster_rows(client, players, sleeper_ids, year, required_weeks, current=year == current)
+        roster = roster_rows(client, players, sleeper_ids, year, required_weeks, current=year == current, positions=positions)
         frame, cutoff = snapshots(scores, stats, games, players, year, year <= last_complete,
-                                  injuries, roster, latest_only=latest_only)
+                                  injuries, roster, latest_only=latest_only, positions=positions, usage=usage)
         frame["scoring_settings_id"]=setting
         frames.append(frame)
         print(f"{year}: cutoff {cutoff}; {len(frame)} snapshots",flush=True)

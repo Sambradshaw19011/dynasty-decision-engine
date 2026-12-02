@@ -1,0 +1,38 @@
+name: Phase 3 Weekly Forecast Research
+on:
+  pull_request:
+    paths:
+      - 'src/features/weekly_snapshots.py'
+      - 'src/ml/weekly_forecasts.py'
+      - 'tests/test_phase3_weekly.py'
+      - '.github/workflows/phase3-weekly.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phase3-weekly-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  weekly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt pyarrow
+      - run: python -m pytest tests/test_phase3_weekly.py -q
+      - name: Extract historical and current weekly snapshots
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m src.features.weekly_snapshots --start 2005 --last-complete 2025 --current 2026 --output data/processed/weekly
+      - name: Evaluate and forecast
+        run: python -m src.ml.weekly_forecasts --snapshots data/processed/weekly/weekly_snapshots.parquet --last-complete 2025 --output data/processed/weekly_forecasts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase3-weekly-research
+          path: data/processed/weekly_forecasts/
+          if-no-files-found: error
+          retention-days: 30

@@ -6,3 +6,5 @@
 - [data_dictionary.md](data_dictionary.md): planned warehouse concepts
 - [pipeline_documentation.md](pipeline_documentation.md): current and planned pipeline stages
 - [technology-decisions.md](technology-decisions.md): technology choices and status
+
+- [Phase 4.1 draft pick valuation](phase4-draft-picks.md) documents the provisional production method and validation.

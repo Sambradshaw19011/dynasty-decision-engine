@@ -11,7 +11,7 @@ KEY = ["player_id", "game_id"]
 USAGE = ["attempts", "carries", "targets", "passing_yards", "rushing_yards", "receiving_yards", "receptions", "completions", "passing_tds", "passing_interceptions", "rushing_tds", "receiving_tds", "passing_epa", "rushing_epa", "receiving_epa", "target_share", "air_yards_share", "wopr"]
 POSITIONS = ["QB", "RB", "WR", "TE"]
 
-def snapshots(scores, stats, games, players, season, complete):
+def snapshots(scores, stats, games, players, season, complete, injuries=None):
     games = games.copy()
     if games.game_id.duplicated().any() or scores.duplicated(KEY).any():
         raise ValueError("Duplicate canonical game or score keys")
@@ -66,6 +66,12 @@ def snapshots(scores, stats, games, players, season, complete):
         f["age"]=(pd.Timestamp(season,9,1)-pd.to_datetime(f.pop("birth_date"),errors="coerce")).dt.days/365.25
         f["experience"]=season-pd.to_numeric(f.pop("rookie_season"),errors="coerce")
         f.loc[f.experience.lt(0),"experience"]=np.nan
+        if injuries is not None:
+            reports=injuries[injuries.week.le(week)].copy()
+            counts=reports.groupby("player_id").week.nunique()
+            out=reports[reports.report_status.fillna("").str.lower().eq("out")].groupby("player_id").week.nunique()
+            f["injury_report_weeks"]=counts.reindex(f.index).fillna(0) if not reports.empty else np.nan
+            f["reported_out_weeks"]=out.reindex(f.index).fillna(0) if not reports.empty else np.nan
         f["season_id"]=season
         f["cutoff_week"]=week
         # Calendar weeks are an approximation for player opportunities, not team games.
@@ -95,7 +101,8 @@ def run(client,start,last_complete,current,output):
         if scores.empty:
             raise ValueError(f"No canonical scores for {year}")
         stats=pages(client,"fact_player_weekly_stats",["weekly_stat_id","player_id","game_id"]+USAGE,year,["weekly_stat_id"])
-        frame,cutoff=snapshots(scores,stats,games,players,year,year<=last_complete)
+        injuries=pages(client,"fact_player_weekly_injuries",["player_id","week","report_status","report_hash","source_player_id"],year,["week","source_player_id","report_hash"])
+        frame,cutoff=snapshots(scores,stats,games,players,year,year<=last_complete,injuries)
         frame["scoring_settings_id"]=setting
         frames.append(frame)
         print(f"{year}: cutoff {cutoff}; {len(frame)} snapshots",flush=True)

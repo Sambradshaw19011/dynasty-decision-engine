@@ -19,9 +19,12 @@ def prepare(data,last_complete):
         raise ValueError("Duplicate snapshots")
     annual=data[data.season_id.le(last_complete)].sort_values("cutoff_week").drop_duplicates(KEY+["season_id"],keep="last")
     annual=annual[KEY+["season_id","points_to_date"]]
-    prior=annual.rename(columns={"points_to_date":"prior_points"}).copy()
-    prior.season_id+=1
-    data=data.merge(prior,on=KEY+["season_id"],how="left",validate="many_to_one")
+    for lag in (1,2,3):
+        name="prior_points" if lag==1 else f"prior_{lag}_points"
+        prior=annual.rename(columns={"points_to_date":name}).copy()
+        prior.season_id+=lag
+        data=data.merge(prior,on=KEY+["season_id"],how="left",validate="many_to_one")
+    data["prior_points_change"]=data.prior_points-data.prior_2_points
     for h in (1,2,3):
         target=annual.rename(columns={"points_to_date":f"future_{h}"}).copy()
         target.season_id-=h

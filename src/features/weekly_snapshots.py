@@ -27,17 +27,7 @@ def snapshots(scores, stats, games, players, season, complete):
     valid = games[games.week.le(cutoff)]
     if set(valid.game_id) - set(scores.game_id):
         raise ValueError(f"Missing scored games {season}")
-    # Only completed games and canonical scoring rows may contribute to features.\n    s = scores.merge(valid[["game_id","week"]], on=["game_id","week"], validate="many_to_one")
-    s = s.merge(players[["player_id","position","birth_date","rookie_season"]], on="player_id", validate="many_to_one")
-    s = s[s.position.isin(POSITIONS)].copy()
-    s["calculated_points"] = pd.to_numeric(s.calculated_points, errors="raise")
-    if not np.isfinite(s.calculated_points).all():
-        raise ValueError("Nonfinite score")
-    stats = stats[stats.game_id.isin(valid.game_id)].copy()
-    stats[USAGE] = stats[USAGE].apply(pd.to_numeric, errors="raise")
-    u = stats.groupby(KEY)[USAGE].sum(min_count=1).reset_index()
-    # A scoring row without its supporting weekly stats must never silently become a reliable training sample.\n    if set(map(tuple, s[KEY].to_numpy())) - set(map(tuple, u[KEY].to_numpy())):\n        raise ValueError(f"Missing weekly usage for scored players in {season}")\n    s = s.merge(u,on=KEY,how="left",validate="one_to_one")
-    s = s.sort_values(["week","game_id"])
+    # The scoring function intentionally omits some zero-point player-games.\n    # Follow the canonical annual feature function: eligible weekly stats\n    # define the cohort; absent canonical scores are observed zeros.\n    stats = stats[stats.game_id.isin(valid.game_id)].copy()\n    stats[USAGE] = stats[USAGE].apply(pd.to_numeric, errors="raise")\n    u = stats.groupby(KEY)[USAGE].sum(min_count=1).reset_index()\n    s = u.merge(valid[["game_id","week"]],on="game_id",validate="many_to_one")\n    s = s.merge(players[["player_id","position","birth_date","rookie_season"]],\n                on="player_id",validate="many_to_one")\n    s = s[s.position.isin(POSITIONS)].copy()\n    observed = scores[scores.game_id.isin(valid.game_id)]\n    if observed.duplicated(KEY).any():\n        raise ValueError("Duplicate canonical scoring rows")\n    if set(map(tuple, observed[KEY].to_numpy())) - set(map(tuple, u[KEY].to_numpy())):\n        raise ValueError(f"Canonical scores missing supporting weekly stats in {season}")\n    s = s.merge(observed[KEY+["calculated_points"]],on=KEY,how="left",validate="one_to_one")\n    s["calculated_points"] = pd.to_numeric(s.calculated_points, errors="raise").fillna(0)\n    if not np.isfinite(s.calculated_points).all():\n        raise ValueError("Nonfinite score")\n    s = s.sort_values(["week","game_id"])
     frames=[]
     for week in range(1,cutoff+1):
         past=s[s.week.le(week)]

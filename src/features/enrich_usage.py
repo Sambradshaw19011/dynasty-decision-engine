@@ -103,13 +103,13 @@ def aggregate_snap_counts(snaps, crosswalk, mapping, season):
     return result
 
 
-def aggregate_participation(participation, mapping, season):
+def aggregate_participation(participation, mapping, season, valid_reg_games):
     required = {"nflverse_game_id", "play_id", "offense_players"}
     if not required.issubset(participation.columns):
         raise ValueError(f"Participation {season} missing {sorted(required-set(participation.columns))}")
     records = []
-    for game, play, listed in participation[list(required)].itertuples(index=False, name=None):
-        if pd.isna(game) or pd.isna(play) or listed is None:
+    for game, play, listed in participation[["nflverse_game_id", "play_id", "offense_players"]].itertuples(index=False, name=None):
+        if pd.isna(game) or pd.isna(play) or listed is None or str(game) not in valid_reg_games:
             continue
         ids = set(GSIS_PATTERN.findall(str(listed)))
         for gsis in ids:
@@ -161,7 +161,15 @@ def augment_features(client, features):
         snaps = load_snapshot(bucket, "snap_counts", year)
         snap_agg = aggregate_snap_counts(snaps, crosswalk, mapping, year) if snaps is not None and crosswalk is not None else None
         participation = load_snapshot(bucket, "participation", year)
-        part_agg = aggregate_participation(participation, mapping, year) if participation is not None else None
+        if participation is not None:
+            regular = (client.table("dim_game").select("game_id").eq("season_id", year)
+                       .eq("season_type", "REG").range(0, 999).execute().data or [])
+            valid_reg_games = {str(x["game_id"]) for x in regular}
+            if not valid_reg_games:
+                raise ValueError(f"No regular season games in dim_game for {year}")
+            part_agg = aggregate_participation(participation, mapping, year, valid_reg_games)
+        else:
+            part_agg = None
         year_mask = result.season_id.eq(year)
         year_players = set(result.loc[year_mask, "player_id"])
         for frame, columns, fill_missing in [

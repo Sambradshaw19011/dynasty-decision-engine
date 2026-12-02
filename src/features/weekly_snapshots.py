@@ -16,7 +16,7 @@ def snapshots(scores, stats, games, players, season, complete):
     if games.game_id.duplicated().any() or scores.duplicated(KEY).any():
         raise ValueError("Duplicate canonical game or score keys")
     games["final"] = games.home_score.notna() & games.away_score.notna()
-    coverage = games.groupby("week").final.all()
+    coverage = games.groupby("week", sort=True).final.all()
     cutoff = 0
     for week, final in coverage.items():
         if week != cutoff + 1 or not final:
@@ -27,7 +27,7 @@ def snapshots(scores, stats, games, players, season, complete):
     valid = games[games.week.le(cutoff)]
     if set(valid.game_id) - set(scores.game_id):
         raise ValueError(f"Missing scored games {season}")
-    s = scores.merge(valid[["game_id","week"]], on=["game_id","week"], validate="many_to_one")
+    # Only completed games and canonical scoring rows may contribute to features.\n    s = scores.merge(valid[["game_id","week"]], on=["game_id","week"], validate="many_to_one")
     s = s.merge(players[["player_id","position","birth_date","rookie_season"]], on="player_id", validate="many_to_one")
     s = s[s.position.isin(POSITIONS)].copy()
     s["calculated_points"] = pd.to_numeric(s.calculated_points, errors="raise")
@@ -36,7 +36,7 @@ def snapshots(scores, stats, games, players, season, complete):
     stats = stats[stats.game_id.isin(valid.game_id)].copy()
     stats[USAGE] = stats[USAGE].apply(pd.to_numeric, errors="raise")
     u = stats.groupby(KEY)[USAGE].sum(min_count=1).reset_index()
-    s = s.merge(u,on=KEY,how="left",validate="one_to_one")
+    # A scoring row without its supporting weekly stats must never silently become a reliable training sample.\n    if set(map(tuple, s[KEY].to_numpy())) - set(map(tuple, u[KEY].to_numpy())):\n        raise ValueError(f"Missing weekly usage for scored players in {season}")\n    s = s.merge(u,on=KEY,how="left",validate="one_to_one")
     s = s.sort_values(["week","game_id"])
     frames=[]
     for week in range(1,cutoff+1):
@@ -55,7 +55,7 @@ def snapshots(scores, stats, games, players, season, complete):
         f.loc[f.experience.lt(0),"experience"]=np.nan
         f["season_id"]=season
         f["cutoff_week"]=week
-        f["remaining_weeks"]=int(games.week.max())-week
+        # Calendar weeks are an approximation for player opportunities, not team games.\n        f["remaining_weeks"]=int(games.week.max())-week
         if complete:
             future=s[s.week.gt(week)].groupby("player_id").calculated_points.sum()
             f["remaining_points"]=future.reindex(f.index).fillna(0)
@@ -77,7 +77,7 @@ def run(client,start,last_complete,current,output):
     for year in range(start,current+1):
         games=pages(client,"dim_game",["game_id","week","home_score","away_score"],year,["game_id"])
         scores=pages(client,"v_current_player_weekly_scores",["calculated_player_score_id","scoring_settings_id","player_id","game_id","week","calculated_points"],year,["calculated_player_score_id"])
-        scores=scores[scores.scoring_settings_id.eq(setting)]
+        scores=scores[scores.scoring_settings_id.eq(setting)]\n        if scores.empty:\n            raise ValueError(f"No canonical scores for {year}")
         stats=pages(client,"fact_player_weekly_stats",["weekly_stat_id","player_id","game_id"]+USAGE,year,["weekly_stat_id"])
         frame,cutoff=snapshots(scores,stats,games,players,year,year<=last_complete)
         frame["scoring_settings_id"]=setting

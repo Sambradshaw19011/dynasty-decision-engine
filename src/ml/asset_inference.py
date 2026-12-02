@@ -13,7 +13,7 @@ from threadpoolctl import threadpool_limits
 
 from src.features.dst_snapshots import extract as extract_defenses
 from src.features.enrich_usage import BUCKET
-from src.features.weekly_snapshots import POSITIONS, run as extract_players
+from src.features.weekly_snapshots import POSITIONS, download_roster, run as extract_players
 from src.ml.valuation import POSITION_ALIASES, value_weekly_players
 from src.ml.weekly_forecasts import CANDIDATES, TARGETS, apply_models, prepare, run
 from src.ml.weekly_inference import load_bundle, register
@@ -154,7 +154,7 @@ def publish(client, setting, season, league, discount):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=["train", "publish"])
+    parser.add_argument("operation", choices=["train", "publish", "stage-roster"])
     parser.add_argument("--season", type=int)
     parser.add_argument("--start", type=int, default=2005)
     parser.add_argument("--scoring-settings-id")
@@ -165,6 +165,9 @@ def main():
     setting, season, league = configuration(client, args.scoring_settings_id, args.season)
     if args.operation == "train":
         train(client, args.start, season, setting, league, args.output)
+    elif args.operation == "stage-roster":
+        args.output.mkdir(parents=True, exist_ok=True)
+        download_roster(season).to_parquet(args.output / f"{season}.parquet", index=False)
     else:
         publish(client, setting, season, league, args.discount)
 

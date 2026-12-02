@@ -49,14 +49,15 @@ jobs:
           python -m src.ingestion.nflverse.load_players --insert-current
           python -m src.ingestion.nflverse.load_schedules --load
           python -m src.ingestion.nflverse.load_weekly_stats --load --weeks 5
-      - name: Refresh current-season injury reports
+      - name: Refresh current-season injury reports and roster
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          year=$(date +%Y)
-          if [ "$(date +%m)" -le 2 ]; then year=$((year-1)); fi
-          python -m src.ingestion.nflverse.load_injuries --start "$year" --end "$year"
+          python -m src.ingestion.nflverse.load_injuries --current
+          roster_dir="$RUNNER_TEMP/phase3-rosters"
+          python -m src.ml.asset_inference stage-roster --output "$roster_dir"
+          echo "PHASE3_ROSTER_DIR=$roster_dir" >> "$GITHUB_ENV"
       - name: Refresh recent offensive and kicker fantasy scores
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -106,6 +107,11 @@ jobs:
       - name: Sync current-season reference players
         if: inputs.operation == 'train-and-publish'
         run: python -m src.ingestion.nflverse.load_players --insert-current
+      - name: Stage one current roster for training and publication
+        run: |
+          roster_dir="$RUNNER_TEMP/phase3-rosters"
+          python -m src.ml.asset_inference stage-roster --season "$FORECAST_SEASON" --output "$roster_dir"
+          echo "PHASE3_ROSTER_DIR=$roster_dir" >> "$GITHUB_ENV"
       - name: Train and register kicker and team-defense models
         if: inputs.operation == 'train-and-publish'
         run: python -m src.ml.asset_inference train --season "$FORECAST_SEASON"

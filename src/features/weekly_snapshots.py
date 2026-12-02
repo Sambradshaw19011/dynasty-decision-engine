@@ -147,11 +147,19 @@ def snapshots(scores, stats, games, players, season, complete, injuries=None, ro
         frames.append(f.reset_index())
     return pd.concat(frames,ignore_index=True),cutoff
 
+def download_roster(year):
+    url = f"https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_{year}.parquet"
+    return pd.read_parquet(url)
+
+
 def roster_rows(client, players, sleeper_ids, year, cutoff_weeks, *, current=False, positions=POSITIONS, strict_week=None):
-    roster = None if current else load_snapshot(client.storage.from_(BUCKET), "weekly_rosters", year)
-    if roster is None or not cutoff_weeks.issubset(roster.loc[roster.game_type.eq("REG"), "week"]):
-        url = f"https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_{year}.parquet"
-        roster = pd.read_parquet(url)
+    staged = os.getenv("PHASE3_ROSTER_DIR")
+    if current and staged:
+        roster = pd.read_parquet(Path(staged) / f"{year}.parquet")
+    else:
+        roster = None if current else load_snapshot(client.storage.from_(BUCKET), "weekly_rosters", year)
+        if roster is None or not cutoff_weeks.issubset(roster.loc[roster.game_type.eq("REG"), "week"]):
+            roster = download_roster(year)
     mapping = players.dropna(subset=["gsis_id"]).set_index("gsis_id").player_id
     if not mapping.index.is_unique:
         raise ValueError("Ambiguous canonical GSIS IDs")

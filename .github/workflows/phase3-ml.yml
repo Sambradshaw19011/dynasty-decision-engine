@@ -3,11 +3,15 @@ on:
   pull_request:
     paths:
       - 'src/ml/**'
+      - 'src/features/export_training.py'
       - 'tests/test_phase3_ml.py'
       - '.github/workflows/phase3-ml.yml'
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: phase3-player-ml-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   train:
     runs-on: ubuntu-latest

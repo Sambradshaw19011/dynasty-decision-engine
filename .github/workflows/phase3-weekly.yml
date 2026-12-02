@@ -43,7 +43,8 @@ jobs:
         with:
           name: phase3-weekly-research
           path: |
-            data/processed/weekly_forecasts/
+            data/processed/weekly_forecasts/manifest.json
+            data/processed/weekly_forecasts/weekly_backtests.csv
             data/processed/weekly/weekly_feature_coverage.csv
           if-no-files-found: error
           retention-days: 30

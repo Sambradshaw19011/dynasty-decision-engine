@@ -81,7 +81,9 @@ jobs:
             data/processed/phase3_expanded/model_feature_columns.json
             data/processed/phase3_ablation/
             data/processed/phase3_selection/
-            data/processed/weekly_forecasts/
+            data/processed/weekly/weekly_feature_coverage.csv
+            data/processed/weekly_forecasts/manifest.json
+            data/processed/weekly_forecasts/weekly_backtests.csv
             data/processed/phase3_expanded_backtest/rolling_metrics.csv
             data/processed/phase3_expanded_projections/
           retention-days: 30

@@ -1,0 +1,54 @@
+name: Phase 3 Complete Warehouse Feature Backfill
+on:
+  pull_request:
+    paths:
+      - 'src/features/warehouse_features.py'
+      - 'src/features/apply_warehouse.py'
+      - 'src/ml/ablate_warehouse.py'
+      - 'tests/test_phase3_warehouse.py'
+      - 'tests/test_phase3_warehouse_training.py'
+      - '.github/workflows/phase3-warehouse-full.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phase3-warehouse-full-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt pyarrow xgboost lightgbm catboost
+      - run: python -m pytest tests/test_phase3_warehouse.py tests/test_phase3_warehouse_training.py -q
+      - name: Export canonical chronological baseline
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m src.features.export_training --start 2005 --last-complete 2025
+      - name: Extract all 2005–2025 warehouse feature sources
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m src.features.warehouse_features --start 2005 --end 2025 --output data/processed/phase3_warehouse
+      - name: Assert complete player-season coverage and build expanded training
+        run: python -m src.features.apply_warehouse --warehouse data/processed/phase3_warehouse
+      - name: Chronological feature group ablation and Ridge tuning
+        run: python -m src.ml.ablate_warehouse
+      - name: Regenerate direct 2026–2028 player projections and valuations
+        run: python -m src.ml.project_horizons --data data/processed/phase3_expanded --output data/processed/phase3_expanded_projections
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase3-complete-warehouse-validation
+          path: |
+            data/processed/phase3_warehouse/warehouse_feature_coverage.csv
+            data/processed/phase3_warehouse/feature_groups.json
+            data/processed/phase3_expanded/model_feature_columns.json
+            data/processed/phase3_ablation/
+            data/processed/phase3_expanded_projections/
+          retention-days: 30

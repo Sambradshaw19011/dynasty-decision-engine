@@ -1,4 +1,5 @@
 """Season-bounded warehouse feature extraction; raw data stays in storage."""
+import argparse
 import io
 import json
 import os
@@ -7,7 +8,7 @@ import numpy as np
 import pandas as pd
 from supabase import create_client
 from src.features.enrich_usage import load_snapshot,fetch_dim_players,historical_roster,cleaned_name,normalize_team
-from src.features.export_training import build_training
+from src.features.export_training import fetch_season
 
 VOLUME="""sacks_suffered sack_yards_lost sack_fumbles sack_fumbles_lost passing_air_yards passing_yards_after_catch passing_first_downs passing_2pt_conversions passing_10 passing_16 passing_20 passing_40 rushing_fumbles rushing_fumbles_lost rushing_first_downs rushing_2pt_conversions rushing_10 rushing_12 rushing_20 rushing_40 receiving_fumbles receiving_fumbles_lost receiving_first_downs receiving_2pt_conversions receiving_10 receiving_16 receiving_20 receiving_40 fumbles_lost fumbles fumble_recovery_own fumble_recovery_yards_own fumble_recovery_opp fumble_recovery_yards_opp fumble_recovery_tds misc_yards penalties penalty_yards special_teams_tds punt_returns punt_return_yards kickoff_returns kickoff_return_yards""".split()
 RATES="passing_cpoe pacr racr".split()
@@ -76,11 +77,21 @@ def pbp_features(raw,mapping,valid):
         frames.append(g[["distance","yardline","epa","success","yards","third_fourth","explosive"]].mean().add_prefix("pbp_"+role+"_"))
     return pd.concat(frames,axis=1)
 
-def run(data):
+def run(data,start=None,end=None,output=None):
     client=create_client(os.environ["SUPABASE_URL"],os.environ["SUPABASE_SERVICE_ROLE_KEY"])
     bucket=client.storage.from_("nflverse-data")
     mapping=fetch_dim_players(client)
-    base=pd.read_csv(data/"player_season_features.csv")
+    path=data/"player_season_features.csv"
+    if path.is_file():
+        base=pd.read_csv(path)
+    else:
+        if start is None or end is None:
+            raise ValueError("Explicit start/end required without a baseline feature export")
+        base=pd.concat([fetch_season(client,y) for y in range(start,end+1)],ignore_index=True)
+    if start is not None:base=base.loc[base.season_id.ge(start)]
+    if end is not None:base=base.loc[base.season_id.le(end)]
+    if base.empty or base.duplicated(["player_id","season_id","scoring_settings_id"]).any():
+        raise ValueError("Invalid requested player-season cohort")
     frames=[]
     for year,cohort in base.groupby("season_id"):
         year=int(year)
@@ -106,13 +117,33 @@ def run(data):
         print(f"Warehouse {year}: {len(cohort)} players; {len(w)} weekly rows; {len(raw)} PBP rows",flush=True)
     result=pd.concat(frames,ignore_index=True)
     extra=sorted(set(result.columns)-set(base.columns))
-    manifest=json.loads((data/"model_feature_columns.json").read_text())
-    manifest["features"]+=extra
-    result.to_csv(data/"player_season_features.csv",index=False)
-    result.to_parquet(data/"warehouse_features.parquet",index=False)
-    build_training(result,int(result.season_id.max())).to_csv(data/"training.csv",index=False)
-    (data/"model_feature_columns.json").write_text(json.dumps(manifest,indent=2))
-    result.groupby("season_id")[extra].count().to_csv(data/"warehouse_feature_coverage.csv")
-    print(f"Expanded inputs: {len(manifest['features'])}; new: {len(extra)}",flush=True)
+    destination=output or data/"warehouse"
+    destination.mkdir(parents=True,exist_ok=True)
+    # Do not overwrite validated Phase 2 features or chronological training labels.
+    result.to_parquet(destination/"warehouse_features.parquet",index=False)
+    result.groupby("season_id")[extra].count().to_csv(destination/"warehouse_feature_coverage.csv")
+    groups={
+        "weekly_extra":[c for c in extra if c.startswith("extra_")],
+        "weekly_trends":[c for c in extra if c.startswith("trend_")],
+        "team_context":[c for c in extra if c.startswith("context_")],
+        "play_by_play":[c for c in extra if c.startswith("pbp_")],
+        "snap_share":[c for c in extra if c.startswith("snap_share_")],
+    }
+    if sorted(sum(groups.values(),[]))!=extra:
+        raise ValueError("Unassigned warehouse feature group")
+    (destination/"feature_groups.json").write_text(json.dumps(groups,indent=2))
+    non_null=result[extra].notna().sum()
+    if not non_null.any():raise ValueError("All expanded features missing")
+    print(f"Warehouse extra features: {len(extra)}, non-null cells: {int(non_null.sum())}",flush=True)
+    return result,groups
 
-if __name__=="__main__":run(Path("data/processed/phase2"))
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--data",type=Path,default=Path("data/processed/phase2"))
+    parser.add_argument("--start",type=int)
+    parser.add_argument("--end",type=int)
+    parser.add_argument("--output",type=Path)
+    args=parser.parse_args()
+    if (args.start is None)!=(args.end is None) or (args.start is not None and args.start>args.end):
+        parser.error("Specify both --start and --end in ascending order")
+    run(args.data,args.start,args.end,args.output)

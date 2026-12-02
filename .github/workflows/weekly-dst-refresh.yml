@@ -37,3 +37,8 @@ jobs:
           PBP_INSPECT_SECRET: ${{ secrets.PBP_INSPECT_SECRET }}
           DST_SCORING_SETTINGS_ID: ${{ secrets.DST_SCORING_SETTINGS_ID }}
         run: python -m src.ingestion.nflverse.weekly_dst_automation
+      - name: Refresh recent offensive fantasy scores
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m src.ingestion.nflverse.refresh_player_scores --load --weeks 5

@@ -38,3 +38,22 @@ def test_future_labels():
     assert data.loc[data.season_id.eq(2024),"future_1"].eq(60).all()
     assert data.loc[data.season_id.eq(2026),"future_1"].isna().all()
     assert data.loc[data.season_id.eq(2026),"prior_points"].eq(60).all()
+
+def test_missing_score_is_observed_zero_not_missing_player():
+    s,u,g,p=fixture()
+    extra=u.iloc[[1]].copy()
+    extra["player_id"]="q"
+    other=p.copy()
+    other["player_id"]="q"
+    f,w=snapshots(s,pd.concat([u,extra],ignore_index=True),g,
+                  pd.concat([p,other],ignore_index=True),2025,True)
+    q=f.loc[(f.player_id=="q")&(f.cutoff_week==2)].iloc[0]
+    assert q.observed_games==1
+    assert q.points_to_date==0
+    assert q.remaining_points==0
+
+def test_incomplete_game_scoring_fails():
+    s,u,g,p=fixture()
+    s=s.loc[s.game_id.ne("2")].copy()
+    with pytest.raises(ValueError,match="Missing scored games"):
+        snapshots(s,u,g,p,2025,True)

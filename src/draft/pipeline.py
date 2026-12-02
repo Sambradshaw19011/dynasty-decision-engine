@@ -8,7 +8,7 @@ import os
 import pandas as pd
 from supabase import create_client
 
-from src.draft.model import evaluate, format_for, observations, price, replacement
+from src.draft.model import evaluate, format_for, observations, price, replacement, unique_selections
 from src.draft.sleeper import map_picks, pages, read_history
 
 METHOD = "nfl_draft_capital_proxy"
@@ -129,15 +129,11 @@ def train(client, settings, league):
             empirical.extend(dict(player_id=row["player_id"],draft_year=draft["year"],rank=row["overall_pick"],
                                   position=None) for row in selections)
     if empirical:
-        unique=pd.DataFrame(empirical)
-        unknown=unique.player_id.isna()
-        mapped=(unique[~unknown].groupby(["player_id","draft_year"],as_index=False)
-                .agg(rank=("rank","mean"),position=("position","first")))
-        unique=pd.concat([mapped,unique[unknown]],ignore_index=True)
+        unique,mapped_count=unique_selections(pd.DataFrame(empirical))
         actual,actual_audit=observations(unique,annual,through,fmt,ranks_are_proxy=False)
         # Preserve selection provenance and count missing or censored seasons separately.
         actual_audit["observed_outcomes"]=len(actual)
-        actual_audit["distinct_mapped_prospects"]=len(mapped)
+        actual_audit["distinct_mapped_prospects"]=mapped_count
     else:
         actual_audit={"observed_outcomes":0,"distinct_mapped_prospects":0}
     data,quality=observations(prospective,annual,through,fmt)

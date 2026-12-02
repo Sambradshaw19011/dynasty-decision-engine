@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from src.draft.model import distributions, evaluate, format_for, observations, price, weights
+from src.draft.model import distributions, evaluate, format_for, mature_outcomes, observations, price, publication_precision, unique_selections, weights
 from src.draft.sleeper import classification, map_picks, pages, read_history
 
 
@@ -79,3 +79,29 @@ def test_local_smoothing_and_rolling_validation():
     assert chosen=="local"
     assert report["local"]["mae"]<report["round"]["mae"]
     assert report["local"]["last_holdout"]==2020
+
+
+
+def test_repeated_prospects_and_unmapped_selections():
+    rows=pd.DataFrame([
+        {"player_id":"a","draft_year":2024,"rank":3,"position":"QB"},
+        {"player_id":"a","draft_year":2024,"rank":5,"position":"QB"},
+        {"player_id":None,"draft_year":2024,"rank":8,"position":None},
+        {"player_id":None,"draft_year":2024,"rank":9,"position":None},
+    ])
+    unique,mapped=unique_selections(rows)
+    assert mapped==1
+    assert unique[unique.player_id.eq("a")]["rank"].item()==4
+    assert unique.player_id.isna().sum()==2
+
+
+def test_outcomes_must_be_available_before_holdout_draft():
+    rows=pd.DataFrame([dict(draft_year=year,age=age) for year in (2018,2019,2020,2021) for age in range(3)])
+    assert mature_outcomes(rows,2021,0).draft_year.tolist()==[2018,2019,2020]
+    assert mature_outcomes(rows,2021,1).draft_year.tolist()==[2018,2019]
+    assert mature_outcomes(rows,2021,2).draft_year.tolist()==[2018]
+
+
+
+def test_publication_precision_ignores_runner_float_noise():
+    assert publication_precision(78.2345678901234) == publication_precision(78.2345678901235)

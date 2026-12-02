@@ -40,6 +40,18 @@ def replacement(annual, config):
     return {position:levels[position] for position in set.union(*lineup)}
 
 
+def unique_selections(selections):
+    """Retain unmapped rows for coverage and count each mapped outcome once."""
+    unknown = selections.player_id.isna()
+    mapped = (selections.loc[~unknown].groupby(["player_id", "draft_year"], as_index=False)
+              .agg(rank=("rank", "mean"), position=("position", "first")))
+    return pd.concat([mapped, selections.loc[unknown]], ignore_index=True), len(mapped)
+
+
+def mature_outcomes(rows, year, age):
+    return rows[rows.age.eq(age) & rows.draft_year.add(age).lt(year)]
+
+
 def observations(prospects, annual, cutoff, config, *, ranks_are_proxy=True):
     """Use zero for absent production only in validated complete warehouse seasons."""
     if ranks_are_proxy:
@@ -90,7 +102,7 @@ def evaluate(rows, through, config):
     for year in range(max(2014,int(rows.draft_year.min())+5),through+1):
         for age in range(3):
             test = rows[rows.draft_year.eq(year) & rows.age.eq(age) & rows["rank"].le(config["teams"]*config["rounds"])]
-            train = rows[rows.age.eq(age) & rows.draft_year.add(age).lt(year)]
+            train = mature_outcomes(rows, year, age)
             if test.empty or train.empty:
                 continue
             for mode in ("round","local"):
@@ -120,6 +132,11 @@ def distributions(teams):
         (label,0,group.tolist()) for label,group in zip(("early","mid","late"),thirds)]
 
 
+def publication_precision(value):
+    # Independent runners can differ in the lowest floating-point bits.
+    return round(float(value), 9)
+
+
 def price(manifest, season, levels, discount):
     config = manifest["format"]
     if not 0<discount<=1:
@@ -146,7 +163,7 @@ def price(manifest, season, levels, discount):
             for mode,slot,support in distributions(config["teams"]):
                 estimates.append(dict(draft_year=year,round_number=rnd,slot=slot,estimate=mode,
                     slot_distribution=[{"slot":s,"probability":1/len(support)} for s in support],
-                    seasons_valued=len(ages),expected_points=float(np.mean([exact[s][0] for s in support])),
-                    raw_value=float(np.mean([exact[s][1] for s in support])),
+                    seasons_valued=len(ages),expected_points=publication_precision(np.mean([exact[s][0] for s in support])),
+                    raw_value=publication_precision(np.mean([exact[s][1] for s in support])),
                     sample_count=len(set.union(*(exact[s][2] for s in support)))))
     return estimates

@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import time
 from pathlib import Path
 import pandas as pd
 from dotenv import load_dotenv
@@ -15,11 +16,25 @@ def fetch_season(client, season):
     rows = []
     offset = 0
     while True:
-        page = client.rpc("player_season_features", {"p_season": season}).order("player_id").order("scoring_settings_id").range(offset, offset + 499).execute().data
+        # Full season usually fits in one page (historically <= 611 players).
+        # A transient database statement timeout must not fail the entire ML run.
+        for attempt in range(4):
+            try:
+                page = (client.rpc("player_season_features", {"p_season": season})
+                        .order("player_id").order("scoring_settings_id")
+                        .range(offset, offset + 999).execute().data)
+                break
+            except Exception as exc:
+                if "57014" not in str(exc) or attempt == 3:
+                    raise
+                delay = 2 ** (attempt + 1)
+                print(f"Retrying season {season} after statement timeout "
+                      f"({attempt + 1}/3); backoff {delay}s", flush=True)
+                time.sleep(delay)
         if not page:
             break
         rows.extend(page)
-        if len(page) < 500:
+        if len(page) < 1000:
             break
         offset += len(page)
     frame = pd.DataFrame(rows)

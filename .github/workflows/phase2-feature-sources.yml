@@ -1,0 +1,56 @@
+name: Phase 2 Feature Source Audit
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: First season
+        required: true
+        default: '2005'
+      end:
+        description: Last season
+        required: true
+        default: '2025'
+      current_season:
+        description: Current NFL season
+        required: true
+        default: '2026'
+  pull_request:
+    paths:
+      - 'src/ingestion/nflverse/archive_feature_sources.py'
+      - '.github/workflows/phase2-feature-sources.yml'
+permissions:
+  contents: read
+concurrency:
+  group: phase2-feature-sources
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt pyarrow
+      - name: Compile feature modules
+        run: python -m compileall -q src/features src/ingestion/nflverse/archive_feature_sources.py
+      - name: Archive and audit historical sources
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          START: ${{ inputs.start || '2025' }}
+          END: ${{ inputs.end || '2025' }}
+          CURRENT: ${{ inputs.current_season || '2026' }}
+        run: python -m src.ingestion.nflverse.archive_feature_sources --start "$START" --end "$END" --current-season "$CURRENT"
+      - name: Export baseline feature dataset
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m src.features.export_training --start 2005 --last-complete 2025
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: baseline-phase2-dataset
+          path: data/processed/phase2/

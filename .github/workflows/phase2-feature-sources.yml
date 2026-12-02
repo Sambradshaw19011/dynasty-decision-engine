@@ -35,6 +35,8 @@ jobs:
       - run: pip install -r requirements.txt pyarrow
       - name: Compile feature modules
         run: python -m compileall -q src/features src/ingestion/nflverse/archive_feature_sources.py
+      - name: Verify Phase 2 feature engineering units
+        run: python -m pytest tests/test_phase2_features.py -q
       - name: Archive and audit historical sources
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -52,5 +54,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: baseline-phase2-dataset
+          name: phase2-training-data-and-eda
           path: data/processed/phase2/

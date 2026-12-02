@@ -1,0 +1,81 @@
+"""Evaluate weekly forecasts using only labels available before each season."""
+import argparse
+import json
+from pathlib import Path
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+KEY=["player_id","scoring_settings_id"]
+RANKS={"QB":12,"RB":24,"WR":36,"TE":12}
+
+def prepare(data,last_complete):
+    data=data.copy()
+    if data.duplicated(KEY+["season_id","cutoff_week"]).any():
+        raise ValueError("Duplicate snapshots")
+    annual=data[data.season_id.le(last_complete)].sort_values("cutoff_week").drop_duplicates(KEY+["season_id"],keep="last")
+    annual=annual[KEY+["season_id","points_to_date"]]
+    prior=annual.rename(columns={"points_to_date":"prior_points"}).copy()
+    prior.season_id+=1
+    data=data.merge(prior,on=KEY+["season_id"],how="left",validate="many_to_one")
+    for h in (1,2,3):
+        target=annual.rename(columns={"points_to_date":f"future_{h}"}).copy()
+        target.season_id-=h
+        data=data.merge(target,on=KEY+["season_id"],how="left",validate="many_to_one")
+        mask=data.season_id+h<=last_complete
+        data.loc[mask,f"future_{h}"]=data.loc[mask,f"future_{h}"].fillna(0)
+    return data
+
+def model(cols):
+    numeric=[c for c in cols if c!="position"]
+    return make_pipeline(ColumnTransformer([
+        ("num",make_pipeline(SimpleImputer(strategy="median",add_indicator=True),StandardScaler()),numeric),
+        ("pos",OneHotEncoder(handle_unknown="ignore"),["position"])
+    ]),Ridge(alpha=50))
+
+def run(data,last_complete,output):
+    data=prepare(data,last_complete)
+    cols=[c for c in data if c not in KEY+["season_id","remaining_points","future_1","future_2","future_3"]]
+    live=data[data.season_id.eq(last_complete+1)].copy()
+    live=live[live.cutoff_week.eq(live.cutoff_week.max())].copy()
+    if live.empty:raise ValueError("Missing current-season snapshots")
+    metrics=[]
+    for target,h in [("remaining_points",0),("future_1",1),("future_2",2),("future_3",3)]:
+        eligible=data[data.season_id+h<=last_complete].dropna(subset=[target])
+        for year in range(2016,last_complete-h+1):
+            train=eligible[eligible.season_id+h<year]
+            test=eligible[eligible.season_id.eq(year)].copy()
+            if train.empty or test.empty:continue
+            fit=model(cols).fit(train[cols],train[target])
+            test["ridge"]=fit.predict(test[cols])
+            test["baseline"]=test.ppg*test.remaining_weeks if h==0 else test.ppg*(17 if year>=2021 else 16)
+            if h==0:
+                test.loc[test.remaining_weeks.eq(0),["ridge","baseline"]]=0
+            for name in ("ridge","baseline"):
+                for pos,g in [("all",test),*test.groupby("position")]:
+                    err=g[name]-g[target]
+                    metrics.append(dict(target=target,season=year,position=pos,model=name,n=len(g),mae=float(err.abs().mean()),rmse=float(np.sqrt((err**2).mean()))))
+        fit=model(cols).fit(eligible[cols],eligible[target])
+        live["projected_"+target]=fit.predict(live[cols])
+        if h==0:live.loc[live.remaining_weeks.eq(0),"projected_"+target]=0
+    live["projected_season_total"]=live.points_to_date+live.projected_remaining_points
+    output.mkdir(parents=True,exist_ok=True)
+    live.to_csv(output/"current_projections.csv",index=False)
+    m=pd.DataFrame(metrics)
+    m.to_csv(output/"weekly_backtests.csv",index=False)
+    (output/"manifest.json").write_text(json.dumps({"status":"research only","cutoff_week":int(live.cutoff_week.max()),"season":last_complete+1,"features":cols,"limitations":["observed scorers only","current dimension position fallback","retrospectively corrected statistics","remaining weeks not team games","no injury or schedule strength inputs yet"]},indent=2))
+    print(m[m.position.eq("all")].groupby(["target","model"]).mae.mean().to_string(),flush=True)
+    print(f"Current projections: {len(live)} players; cutoff {live.cutoff_week.max()}",flush=True)
+    return live,m
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("--snapshots",type=Path,required=True)
+    p.add_argument("--last-complete",type=int,required=True)
+    p.add_argument("--output",type=Path,required=True)
+    a=p.parse_args()
+    run(pd.read_parquet(a.snapshots),a.last_complete,a.output)

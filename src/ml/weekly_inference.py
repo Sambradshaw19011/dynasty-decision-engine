@@ -56,6 +56,9 @@ def register(client, path):
 
 
 def publish(client, season, setting, discount):
+    if season is None:
+        current = client.table("dim_season").select("season_id").eq("is_current", True).single().execute().data
+        season = current["season_id"]
     settings = client.table("fact_league_scoring_settings").select(
         "scoring_settings_id,fantasy_league_id").eq("is_current", True)
     if setting:
@@ -98,6 +101,12 @@ def publish(client, season, setting, discount):
     )
     body["p_run_key"] = hashlib.sha256(json.dumps(body, sort_keys=True, allow_nan=False).encode()).hexdigest()
     run_id = client.rpc("publish_weekly_projections", body).execute().data
+    for view, expected in [("v_current_player_projections", len(detail)),
+                           ("v_current_player_dynasty_valuations", len(values))]:
+        actual = client.table(view).select("run_id", count="exact").eq(
+            "scoring_settings_id", setting).eq("run_id", run_id).limit(1).execute().count
+        if actual != expected:
+            raise ValueError(f"Published run {run_id} has {actual} rows in {view}; expected {expected}")
     print(f"Published run {run_id}: {len(values)} players, {len(detail)} projections, "
           f"season {season}, week {body['p_cutoff_week']}", flush=True)
 
@@ -108,7 +117,7 @@ if __name__ == "__main__":
     training = commands.add_parser("register")
     training.add_argument("--artifact-dir", type=Path, required=True)
     inference = commands.add_parser("publish")
-    inference.add_argument("--season", type=int, required=True)
+    inference.add_argument("--season", type=int)
     inference.add_argument("--scoring-settings-id")
     inference.add_argument("--discount", type=float, default=0.85)
     args = parser.parse_args()

@@ -24,6 +24,14 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            config
+            scripts
+            database
+            sql
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -55,8 +63,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          REQUESTED_SEASON: ${{ inputs.season }}
-        run: python -m src.ml.weekly_inference publish --season "${REQUESTED_SEASON:-2026}"
+        run: python -m src.ml.weekly_inference publish
 
   projections:
     if: github.event_name == 'workflow_dispatch' && inputs.operation != 'refresh'
@@ -68,6 +75,14 @@ jobs:
       FORECAST_SEASON: ${{ inputs.season }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            config
+            scripts
+            database
+            sql
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

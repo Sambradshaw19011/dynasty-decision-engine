@@ -119,9 +119,9 @@ def snapshots(scores, stats, games, players, season, complete, injuries=None, ro
         frames.append(f.reset_index())
     return pd.concat(frames,ignore_index=True),cutoff
 
-def roster_rows(client, players, year):
-    roster = load_snapshot(client.storage.from_(BUCKET), "weekly_rosters", year)
-    if roster is None:
+def roster_rows(client, players, sleeper_ids, year, cutoff_weeks, *, current=False):
+    roster = None if current else load_snapshot(client.storage.from_(BUCKET), "weekly_rosters", year)
+    if roster is None or not cutoff_weeks.issubset(roster.loc[roster.game_type.eq("REG"), "week"]):
         url = f"https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_{year}.parquet"
         roster = pd.read_parquet(url)
     mapping = players.dropna(subset=["gsis_id"]).set_index("gsis_id").player_id
@@ -133,6 +133,12 @@ def roster_rows(client, players, year):
     ].copy()
     roster["team"] = normalize_team(roster.team)
     roster["player_id"] = roster.gsis_id.map(mapping)
+    if "sleeper_id" in roster:
+        sleeper = roster.sleeper_id.astype("string").str.replace(r"\.0$", "", regex=True).map(sleeper_ids)
+        conflict = roster.player_id.notna() & sleeper.notna() & roster.player_id.ne(sleeper)
+        if conflict.any():
+            print(f"{year}: {conflict.sum()} roster rows have a conflicting Sleeper crosswalk; retaining GSIS", flush=True)
+        roster["player_id"] = roster.player_id.fillna(sleeper)
     print(f"{year}: {roster.player_id.isna().sum()} eligible roster rows without a GSIS mapping", flush=True)
     roster = roster.dropna(subset=["player_id"])
     # Prefer the active assignment in the event of a same-week transaction.
@@ -158,6 +164,21 @@ def run(client,start,last_complete,current,output, *, latest_only=False, setting
             break
         offset += len(batch)
     players=pd.DataFrame(players)
+    offset = 0
+    sleeper_ids = {}
+    while True:
+        batch = (client.table("bridge_player_ids").select("source_player_id,player_id")
+                 .eq("source_system", "sleeper").eq("identifier_type", "sleeper_player_id")
+                 .eq("review_status", "matched").eq("is_primary", True)
+                 .order("mapping_id").range(offset, offset + 999).execute().data)
+        if not batch:
+            break
+        for row in batch:
+            source_id, player_id = row["source_player_id"], row["player_id"]
+            if source_id in sleeper_ids and sleeper_ids[source_id] != player_id:
+                raise ValueError("Ambiguous primary Sleeper mapping")
+            sleeper_ids[source_id] = player_id
+        offset += len(batch)
     frames=[]
     for year in range(start,current+1):
         games=pages(client,"dim_game",["game_id","week","home_score","away_score","home_team_code","away_team_code"],year,["game_id"])
@@ -167,7 +188,11 @@ def run(client,start,last_complete,current,output, *, latest_only=False, setting
             raise ValueError(f"No canonical scores for {year}")
         stats=pages(client,"fact_player_weekly_stats",["weekly_stat_id","player_id","game_id"]+USAGE,year,["weekly_stat_id"])
         injuries=pages(client,"fact_player_weekly_injuries",["player_id","week","report_status","report_hash","source_player_id"],year,["week","source_player_id","report_hash"])
-        frame,cutoff=snapshots(scores,stats,games,players,year,year<=last_complete,injuries,roster_rows(client, players, year), latest_only=latest_only)
+        finalized = games.home_score.notna() & games.away_score.notna()
+        required_weeks = set(games.loc[finalized, "week"])
+        roster = roster_rows(client, players, sleeper_ids, year, required_weeks, current=year == current)
+        frame, cutoff = snapshots(scores, stats, games, players, year, year <= last_complete,
+                                  injuries, roster, latest_only=latest_only)
         frame["scoring_settings_id"]=setting
         frames.append(frame)
         print(f"{year}: cutoff {cutoff}; {len(frame)} snapshots",flush=True)

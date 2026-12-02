@@ -57,3 +57,12 @@ def test_incomplete_game_scoring_fails():
     s=s.loc[s.game_id.ne("2")].copy()
     with pytest.raises(ValueError,match="Missing scored games"):
         snapshots(s,u,g,p,2025,True)
+
+
+def test_ranking_metrics_per_cutoff():
+    from src.ml.weekly_forecasts import ranking_metrics
+    frame=pd.DataFrame([dict(player_id=str(i),position="QB",cutoff_week=w,actual=i,predicted=i if w==1 else -i) for w in (1,2) for i in range(24)])
+    result=ranking_metrics(frame,"predicted","actual")
+    assert result["spearman"]==pytest.approx(0)
+    assert result["top_k_overlap"]==pytest.approx(0.5)
+    assert result["ranking_groups"]==2

@@ -46,6 +46,8 @@ def snapshots(scores, stats, games, players, season, complete, injuries=None, ro
     if unknown:
         raise ValueError(f"Unknown player IDs in weekly stats: {len(unknown)}")
     observed = scores[scores.game_id.isin(valid.game_id)]
+    if "fg_att" in usage and roster is not None:
+        observed = observed[observed.player_id.isin(roster.player_id)]
     if observed.duplicated(KEY).any():
         raise ValueError("Duplicate canonical scoring rows")
     if set(map(tuple, observed[KEY].to_numpy())) - set(map(tuple, u[KEY].to_numpy())):
@@ -228,7 +230,6 @@ def run(client,start,last_complete,current,output, *, latest_only=False, setting
         scores=scores[scores.scoring_settings_id.eq(setting)]
         if scores.empty:
             raise ValueError(f"No canonical scores for {year}")
-        stats=pages(client,"fact_player_weekly_stats",["weekly_stat_id","player_id","game_id"]+usage,year,["weekly_stat_id"])
         injuries=pages(client,"fact_player_weekly_injuries",["player_id","week","report_status","report_hash","source_player_id"],year,["week","source_player_id","report_hash"])
         finalized = games.home_score.notna() & games.away_score.notna()
         required_weeks = set(games.loc[finalized, "week"])
@@ -240,6 +241,9 @@ def run(client,start,last_complete,current,output, *, latest_only=False, setting
                 strict_week = week
         roster = roster_rows(client, players, sleeper_ids, year, required_weeks, current=year == current,
                              positions=positions, strict_week=strict_week)
+        player_ids = sorted(roster.player_id.unique()) if tuple(positions) == ("K",) else None
+        stats = pages(client, "fact_player_weekly_stats", ["weekly_stat_id", "player_id", "game_id"] + usage,
+                      year, ["weekly_stat_id"], player_ids=player_ids)
         frame, cutoff = snapshots(scores, stats, games, players, year, year <= last_complete,
                                   injuries, roster, latest_only=latest_only, positions=positions, usage=usage)
         frame["scoring_settings_id"]=setting

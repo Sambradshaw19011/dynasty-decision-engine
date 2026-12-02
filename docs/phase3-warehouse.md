@@ -126,8 +126,9 @@ prediction interval is published.
 
 The **Weekly D/ST Refresh** workflow runs source refresh, canonical offensive
 scoring, completed-week validation, and projection publication in that order.
-Use its manual `train-and-publish` operation to initialize a season or change
-the scoring model. The manual `publish` operation retries inference with the
+Register the season and scoring configuration’s offensive bundle using the
+weekly snapshot, forecast and registry CLIs before running the workflow’s
+manual `train-and-publish` operation. The manual `publish` operation retries inference with the
 current registered bundle. Inference reads the active season and three prior
 seasons and reuses the registered preprocessing and model pipelines. Scheduled publication uses the warehouse current season. Register a bundle
 for that season before its first scheduled publication.

@@ -8,7 +8,7 @@ from supabase import create_client
 from src.features.warehouse_features import pages
 
 KEY = ["player_id", "game_id"]
-USAGE = ["attempts", "carries", "targets", "passing_yards", "rushing_yards", "receiving_yards", "receptions"]
+USAGE = ["attempts", "carries", "targets", "passing_yards", "rushing_yards", "receiving_yards", "receptions", "completions", "passing_tds", "passing_interceptions", "rushing_tds", "receiving_tds", "passing_epa", "rushing_epa", "receiving_epa", "target_share", "air_yards_share", "wopr"]
 POSITIONS = ["QB", "RB", "WR", "TE"]
 
 def snapshots(scores, stats, games, players, season, complete):
@@ -36,6 +36,8 @@ def snapshots(scores, stats, games, players, season, complete):
     s = u.merge(valid[["game_id","week"]],on="game_id",validate="many_to_one")
     s = s.merge(players[["player_id","position","birth_date","rookie_season"]],
                 on="player_id",validate="many_to_one")
+    for col in ("draft_round", "draft_pick"):
+        s[col] = s.player_id.map(players.set_index("player_id")[col]) if col in players else np.nan
     s = s[s.position.isin(POSITIONS)].copy()
     observed = scores[scores.game_id.isin(valid.game_id)]
     if observed.duplicated(KEY).any():
@@ -57,8 +59,10 @@ def snapshots(scores, stats, games, players, season, complete):
         for c in USAGE:
             f[c+"_per_game"]=g[c].mean()
             f[c+"_recent3"]=g[c].apply(lambda x:x.tail(3).mean())
+        for numerator, denominator, name in [("passing_yards","attempts","yards_per_attempt"),("rushing_yards","carries","yards_per_carry"),("receiving_yards","targets","yards_per_target"),("receptions","targets","catch_rate")]:
+            f[name]=g[numerator].sum(min_count=1)/g[denominator].sum(min_count=1).replace(0,np.nan)
         f["weeks_since_score"]=week-g.week.max()
-        f=f.join(g[["position","birth_date","rookie_season"]].first())
+        f=f.join(g[["position","birth_date","rookie_season","draft_round","draft_pick"]].first())
         f["age"]=(pd.Timestamp(season,9,1)-pd.to_datetime(f.pop("birth_date"),errors="coerce")).dt.days/365.25
         f["experience"]=season-pd.to_numeric(f.pop("rookie_season"),errors="coerce")
         f.loc[f.experience.lt(0),"experience"]=np.nan
@@ -79,7 +83,7 @@ def run(client,start,last_complete,current,output):
     setting=settings[0]["scoring_settings_id"]
     players=[]
     for offset in range(0,1000000,1000):
-        batch=client.table("dim_player").select("player_id,position,birth_date,rookie_season").order("player_id").range(offset,offset+999).execute().data
+        batch=client.table("dim_player").select("player_id,position,birth_date,rookie_season,draft_round,draft_pick").order("player_id").range(offset,offset+999).execute().data
         players.extend(batch)
         if len(batch)<1000:break
     players=pd.DataFrame(players)

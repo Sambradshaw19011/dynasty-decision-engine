@@ -41,18 +41,18 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          START: ${{ inputs.start || '2005' }}
+          START: ${{ inputs.start || '2025' }}
           END: ${{ inputs.end || '2025' }}
           CURRENT: ${{ inputs.current_season || '2026' }}
         run: python -m src.ingestion.nflverse.archive_feature_sources --start "$START" --end "$END" --current-season "$CURRENT"
       - name: Export baseline feature dataset
-        if: success()
+        if: github.event_name == 'workflow_dispatch'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python -m src.features.export_training --start 2005 --last-complete 2025
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: phase2-training-data-and-eda
           path: data/processed/phase2/

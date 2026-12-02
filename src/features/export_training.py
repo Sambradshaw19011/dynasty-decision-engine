@@ -18,18 +18,18 @@ def fetch_season(client, season):
     while True:
         # Full season usually fits in one page (historically <= 611 players).
         # A transient database statement timeout must not fail the entire ML run.
-        for attempt in range(4):
+        for attempt in range(6):
             try:
                 page = (client.rpc("player_season_features", {"p_season": season})
                         .order("player_id").order("scoring_settings_id")
                         .range(offset, offset + 999).execute().data)
                 break
             except Exception as exc:
-                if "57014" not in str(exc) or attempt == 3:
+                if "57014" not in str(exc) or attempt == 5:
                     raise
-                delay = 2 ** (attempt + 1)
+                delay = min(20, 2 ** (attempt + 1))
                 print(f"Retrying season {season} after statement timeout "
-                      f"({attempt + 1}/3); backoff {delay}s", flush=True)
+                      f"({attempt + 1}/5); backoff {delay}s", flush=True)
                 time.sleep(delay)
         if not page:
             break

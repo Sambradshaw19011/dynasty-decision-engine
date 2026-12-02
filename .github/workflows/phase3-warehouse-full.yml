@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'src/features/warehouse_features.py'
+      - 'src/features/context_features.py'
+      - 'tests/test_phase3_context.py'
       - 'src/features/apply_warehouse.py'
       - 'src/ml/ablate_warehouse.py'
       - 'tests/test_phase3_warehouse.py'
@@ -18,13 +20,15 @@ jobs:
   backfill:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    # Export-heavy jobs serialize against each other at the database level.
+    # This job retains the canonical full-history validation; do not remove it.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt pyarrow xgboost lightgbm catboost
-      - run: python -m pytest tests/test_phase3_warehouse.py tests/test_phase3_warehouse_training.py -q
+      - run: python -m pytest tests/test_phase3_warehouse.py tests/test_phase3_warehouse_training.py tests/test_phase3_context.py -q
       - name: Export canonical chronological baseline
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

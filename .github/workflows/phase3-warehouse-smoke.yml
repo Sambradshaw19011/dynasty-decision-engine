@@ -4,6 +4,8 @@ on:
     paths:
       - 'src/features/warehouse_features.py'
       - 'tests/test_phase3_warehouse.py'
+      - 'tests/test_phase3_context.py'
+      - 'src/features/context_features.py'
       - '.github/workflows/phase3-warehouse-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -21,7 +23,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt pyarrow
-      - run: python -m pytest tests/test_phase3_warehouse.py -q
+      - run: python -m pytest tests/test_phase3_warehouse.py tests/test_phase3_context.py -q
       - name: Verify season 2025 warehouse inputs
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

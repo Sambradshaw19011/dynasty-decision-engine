@@ -15,6 +15,30 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 
+
+class BaselinePredictor:
+    """Serializable benchmarks trained on the same data horizon as the other models."""
+
+    def __init__(self, name):
+        if name not in ("previous_production", "position_median"):
+            raise ValueError("Unknown baseline")
+        self.name = name
+
+    def fit(self, X, y):
+        self.global_median = float(pd.Series(y).median())
+        positions = pd.DataFrame({
+            "model_position": X["model_position"].to_numpy(),
+            "target": np.asarray(y, dtype=float),
+        })
+        self.position_medians = positions.groupby("model_position")["target"].median().to_dict()
+        return self
+
+    def predict(self, X):
+        if self.name == "previous_production":
+            return X["fantasy_points"].fillna(0).astype(float).to_numpy()
+        return (X["model_position"].map(self.position_medians)
+                .fillna(self.global_median).astype(float).to_numpy())
+
 def make_pipeline(name, features):
     categories = ["model_position"]
     numbers = [f for f in features if f not in categories]
@@ -59,12 +83,10 @@ def train(data, out):
     out.mkdir(parents=True,exist_ok=True)
     ycol="next_season_fantasy_points"
     results=[]
-    baselines={
-        "previous_production": lambda df: df.fantasy_points.fillna(0).to_numpy(),
-        "position_median": lambda df: df.model_position.map(train.groupby("model_position")[ycol].median()).fillna(train[ycol].median()).to_numpy()
-    }
-    for name,func in baselines.items():
-        p=func(validation)
+    baseline_names = ("previous_production", "position_median")
+    for name in baseline_names:
+        baseline = BaselinePredictor(name).fit(train[features], train[ycol])
+        p = np.maximum(baseline.predict(validation[features]), 0)
         results.append({"model":name,"split":"validation","position":"all",**evaluate(validation[ycol],p)})
     best_baseline=min((r for r in results if r["split"]=="validation"),key=lambda r:r["mae"])["model"]
     best=(results[[r["model"] for r in results].index(best_baseline)]["mae"],best_baseline)
@@ -77,13 +99,10 @@ def train(data, out):
         if score["mae"]<best[0]: best=(score["mae"],name)
     selected=best[1]
     fit=pd.concat([train,validation],ignore_index=True)
-    if selected in baselines:
-        pred=baselines[selected](test)
-        model=None
-    else:
-        model=make_pipeline(selected,features)
-        model.fit(fit[features],fit[ycol])
-        pred=np.maximum(model.predict(test[features]),0)
+    model = (BaselinePredictor(selected) if selected in baseline_names
+             else make_pipeline(selected,features))
+    model.fit(fit[features],fit[ycol])
+    pred=np.maximum(model.predict(test[features]),0)
     results.append({"model":selected,"split":"test","position":"all",**evaluate(test[ycol],pred)})
     for pos,df in test.groupby("model_position"):
         indices=df.index
@@ -91,7 +110,7 @@ def train(data, out):
         prediction=pd.Series(pred,index=test.index).loc[indices]
         results.append({"model":selected,"split":"test","position":pos,**evaluate(actual,prediction)})
     pd.DataFrame(results).to_csv(out/"evaluation.csv",index=False)
-    if model is not None: joblib.dump(model,out/"model.joblib")
+    joblib.dump(model,out/"model.joblib")
     meta={"selected_model":selected,"features":features,"target":ycol,
           "train_rows":len(train),"validation_rows":len(validation),"test_rows":len(test),
           "features_years":{"train":[2005,2020],"validation":[2021,2022],"test":[2023,2024]},

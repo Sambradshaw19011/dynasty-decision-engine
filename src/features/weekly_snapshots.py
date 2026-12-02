@@ -105,6 +105,23 @@ def snapshots(scores, stats, games, players, season, complete, injuries=None, ro
                     schedule[schedule.week.gt(week)].groupby("team").size()
                 ).fillna(0).where(population.team.isin(schedule.team))
             f["position_competitors"] = population.groupby(["team", "position"], dropna=False).team.transform("size") - 1
+            if "fg_att" in usage:
+                roster_so_far = roster[roster.week.le(week)]
+                f["teams_rostered_to_date"] = roster_so_far.groupby("player_id").team.nunique()
+                if schedule is not None:
+                    offensive_points = schedule[schedule.week.le(week)].groupby("team").points.mean()
+                    # Infer the scheduled opponent from the other side of the same game.
+                    matchups = games[["week", "home_team_code", "away_team_code"]]
+                    opponents = pd.concat([
+                        matchups.set_axis(["week", "team", "opponent"], axis=1),
+                        matchups.set_axis(["week", "opponent", "team"], axis=1),
+                    ])
+                    for col in ("team", "opponent"):
+                        opponents[col] = normalize_team(opponents[col])
+                    upcoming = opponents[opponents.week.gt(week)].copy()
+                    upcoming["opponent_points"] = upcoming.opponent.map(offensive_points)
+                    f["remaining_opponent_ppg"] = population.team.map(
+                        upcoming.groupby("team").opponent_points.mean())
         else:
             f["position"] = metadata.position
         f = f[f.position.isin(positions)].join(metadata.drop(columns="position"))

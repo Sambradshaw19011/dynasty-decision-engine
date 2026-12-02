@@ -40,19 +40,30 @@ def team_snapshots(games, scores, teams, season, complete, latest_only=False):
     for col in BREAKDOWN:
         observed[col] = pd.to_numeric(observed.scoring_breakdown.map(
             lambda value: value.get(col) if isinstance(value, dict) else None), errors="raise")
+    team_stats_missing = observed.scoring_breakdown.map(
+        lambda value: isinstance(value, dict) and value.get("has_team_stats") is False)
+    observed.loc[team_stats_missing, ["sacks", "interceptions", "forced_fumbles", "defensive_tds",
+                                      "special_teams_tds", "safeties", "blocked_kicks"]] = np.nan
     if not np.isfinite(observed.calculated_points).all():
         raise ValueError(f"Missing or invalid canonical D/ST points for {season}")
     frames = []
     for week in ([cutoff] if latest_only else range(1, cutoff + 1)):
         past = observed[observed.week.le(week)]
         groups = past.groupby("team")
-        frame = groups.calculated_points.agg(points_to_date="sum", ppg="mean", observed_games="size", ppg_std="std")
+        frame = groups.calculated_points.agg(
+            points_to_date="sum", ppg="mean", observed_games="size", ppg_std="std"
+        ).reindex(sorted(schedule.team.unique()))
         for n in (3, 5, 8):
             frame[f"last{n}_ppg"] = groups.tail(n).groupby("team").calculated_points.mean()
         frame = frame.join(groups[["points_for", "points_allowed", *BREAKDOWN]].mean().add_suffix("_per_game"))
+        frame["team_stat_games"] = groups.sacks.count()
+        opponent_stats = frame[["points_allowed_per_game", "sacks_per_game", "interceptions_per_game"]]
+        opponent_stats = opponent_stats.add_prefix("opponent_").rename_axis("opponent")
+        remaining = schedule[schedule.week.gt(week)]
+        upcoming = remaining.join(opponent_stats, on="opponent")
+        frame = frame.join(upcoming.groupby("team")[list(opponent_stats)].mean().add_prefix("remaining_"))
         for home, label in [(True, "home"), (False, "away")]:
             frame[f"{label}_ppg"] = past[past.home.eq(home)].groupby("team").calculated_points.mean()
-        remaining = schedule[schedule.week.gt(week)]
         frame["remaining_team_games"] = remaining.groupby("team").size().reindex(frame.index, fill_value=0)
         frame["remaining_home_games"] = remaining[remaining.home].groupby("team").size().reindex(frame.index, fill_value=0)
         upcoming = remaining.assign(strength=remaining.opponent.map(frame.points_for_per_game))

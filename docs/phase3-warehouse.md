@@ -154,3 +154,45 @@ unassigned player at each position defines replacement. Positive points above
 replacement are discounted by `discount ** horizon` (default 0.85) and summed.
 Ranks break ties by canonical player ID. The highest value is scaled to 100.
 Team count and lineup slots come from the fantasy league dimension.
+
+## Kicker and team-defense forecasts
+
+The production workflow registers separate kicker and team-defense bundles
+alongside the existing four-position offensive bundle. Historical snapshots
+start in 2005. Kicker eligibility uses the season's weekly roster and the
+canonical player crosswalk. Kicker features include field goal and extra point
+volume, recorded distance bins, recent and prior accuracy, injury reports,
+roster changes and schedule context. The warehouse has no reliable attempt
+distance for every miss or blocked kick, so the distance-binned fields remain
+counts rather than complete attempt denominators.
+
+Defense snapshots use canonical calculated team scores and their scoring
+breakdowns. Franchise aliases resolve to one canonical team UUID across
+relocations. The current schedule determines the 32 eligible defenses.
+Defensive performance fields are missing when team-stat coverage is absent.
+Canonical points are retained for those games. Opponent features use production
+available at the snapshot cutoff. Remaining schedule features use warehouse
+regular-season fixtures, which reflect known schedule corrections in the
+retrospective extract. The canonical score breakdown has no yards-allowed field.
+
+Kicker and defense candidates include season-to-date, recent, prior-season,
+and weighted multi-season production baselines, ridge, and histogram boosting.
+Kicker training also evaluates a two-stage opportunity and scoring model.
+The manifest records position, asset type, the chosen algorithm, comparative
+validation metrics, and chronological holdout metrics. The private Storage
+bundle can be reloaded for weekly inference. The manual workflow's
+`train-and-publish` operation trains the two supplemental bundles. Its
+`publish` operation reuses all three trained bundles.
+
+Apply migration 008 before expanded publication. Query
+`v_current_fantasy_asset_projections` and
+`v_current_fantasy_asset_valuations` for the six-position dataset. A player
+row has a canonical `player_id`, and a defense row has a canonical `team_id`.
+The original player views continue to expose the four offensive positions.
+A failed expanded publication leaves the previous pointer available to clients.
+
+Kicker and defense slots consume only their own position. `DEF`, `DST`,
+and `D/ST` all configure a team-defense starter slot. Assets without a
+lineup slot receive zero trade value and have no overall trade rank.
+Eligible assets share one 0–100 normalization scale and the same configurable
+future-year discount.

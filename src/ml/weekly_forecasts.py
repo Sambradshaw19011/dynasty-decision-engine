@@ -45,6 +45,12 @@ def prepare(data, last_complete):
         # no realized production. Keep absent prior feature measurements missing.
         mask = data.season_id.add(lag).isin(annual.season_id)
         data.loc[mask, [target, games]] = data.loc[mask, [target, games]].fillna(0)
+    for feature in ("season_fg_accuracy", "season_pat_accuracy", "sacks_per_game",
+                    "adjusted_points_allowed_per_game", "defensive_tds_per_game"):
+        if feature in annual:
+            prior = annual[KEY + ["season_id", feature]].rename(columns={feature: f"prior_{feature}"})
+            prior.season_id += 1
+            data = data.merge(prior, on=KEY + ["season_id"], how="left", validate="many_to_one")
     data["prior_points_change"] = data.prior_points - data.prior_2_points
     return data
 
@@ -208,7 +214,16 @@ def train_models(data, last_complete, ranks=RANKS, candidates=CANDIDATES):
                 group["policy"] = group[selected]
                 group.loc[limited, "policy"] = group.loc[limited, "cutoff_week"].map(
                     entry["limited_history"]).fillna(entry["limited_history_default"])
-                for label, subset in [("all", group), *group.groupby("player_group")]:
+                subgroups = list(group.groupby("player_group"))
+                if pos == "D/ST":
+                    median = group.groupby("cutoff_week").prior_points.transform("median")
+                    subgroups.extend([
+                        ("above_median_prior_defense", group[group.prior_points.ge(median)]),
+                        ("below_median_prior_defense", group[group.prior_points.lt(median)]),
+                    ])
+                for label, subset in [("all", group), *subgroups]:
+                    if subset.empty:
+                        continue
                     evaluation.append(dict(target=target, season=year, position=pos,
                                            model="policy", group=label, selected=selected,
                                            **evaluate(subset, "policy", target, ranks)))

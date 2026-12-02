@@ -45,14 +45,17 @@ def run(data,last_complete,output):
     if live.empty:raise ValueError("Missing current-season snapshots")
     metrics=[]
     for target,h in [("remaining_points",0),("future_1",1),("future_2",2),("future_3",3)]:
-        eligible=data[data.season_id+h<=last_complete].dropna(subset=[target])
+        eligible=data[data.season_id+h<=last_complete].dropna(subset=[target]).copy()
+        if h==0:
+            # The final week has a known zero remaining-point target: it is not a forecast.
+            eligible=eligible[eligible.cutoff_week.lt(eligible.groupby("season_id").cutoff_week.transform("max"))]
         for year in range(2016,last_complete-h+1):
             train=eligible[eligible.season_id+h<year]
             test=eligible[eligible.season_id.eq(year)].copy()
             if train.empty or test.empty:continue
             fit=model(cols).fit(train[cols],train[target])
             test["ridge"]=fit.predict(test[cols])
-            test["baseline"]=test.ppg*test.remaining_weeks if h==0 else test.ppg*(17 if year>=2021 else 16)
+            test["baseline"]=test.ppg*test.remaining_weeks if h==0 else test.ppg*(17 if year+h>=2021 else 16)
             if h==0:
                 test.loc[test.remaining_weeks.eq(0),["ridge","baseline"]]=0
             for name in ("ridge","baseline"):

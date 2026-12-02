@@ -47,11 +47,18 @@ def select(predictions, minimum_years=3):
         raise ValueError("Insufficient chronological folds")
     chosen=pd.concat(selected)
     baseline=p[(p.model=="previous_production")&p.season_id.isin(chosen.season_id)]
+    fixed=p[(p.model=="two_stage")&p.season_id.isin(chosen.season_id)]
     report=[]
-    for name,frame in [("adaptive",chosen),("previous_production",baseline)]:
+    for name,frame in [("adaptive",chosen),("two_stage",fixed),("previous_production",baseline)]:
         for pos,g in [("all",frame),*frame.groupby("model_position")]:
             report.append(dict(policy=name,position=pos,mae=float(g.error.mean()),starter_mae=float(g[g.starter].error.mean()),n=len(g)))
     final={pos:choose(scores[scores.model_position==pos]) for pos in sorted(p.model_position.unique())}
+    overall={r["policy"]:r for r in report if r["position"]=="all"}
+    improvement=(overall["two_stage"]["mae"]-overall["adaptive"]["mae"])/overall["two_stage"]["mae"]
+    report.append(dict(policy="adaptive_vs_two_stage_relative_gain",position="all",
+                       mae=float(improvement),starter_mae=float(
+                       (overall["two_stage"]["starter_mae"]-overall["adaptive"]["starter_mae"])/
+                       overall["two_stage"]["starter_mae"]),n=len(chosen)))
     return pd.DataFrame(decisions),pd.DataFrame(report),final
 
 def main():

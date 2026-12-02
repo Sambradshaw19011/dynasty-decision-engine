@@ -7,7 +7,7 @@ on:
     inputs:
       operation:
         type: choice
-        options: [refresh, train-and-publish, publish]
+        options: [refresh, train-and-publish, publish, picks-ingest, picks-train, picks-publish, picks-initialize]
         default: refresh
       season:
         type: number
@@ -75,9 +75,14 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python -m src.ml.asset_inference publish
+      - name: Revalue draft picks against the current player publication
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m src.draft.pipeline publish
 
   projections:
-    if: github.event_name == 'workflow_dispatch' && inputs.operation != 'refresh'
+    if: github.event_name == 'workflow_dispatch' && (inputs.operation == 'publish' || inputs.operation == 'train-and-publish')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -117,6 +122,11 @@ jobs:
         run: python -m src.ml.asset_inference train --season "$FORECAST_SEASON"
       - name: Publish latest validated results
         run: python -m src.ml.asset_inference publish --season "$FORECAST_SEASON"
+      - name: Revalue draft picks against the current player publication
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m src.draft.pipeline publish
       - uses: actions/upload-artifact@v4
         if: always() && inputs.operation == 'train-and-publish'
         with:
@@ -125,3 +135,33 @@ jobs:
             data/processed/special_teams/*/weekly_feature_coverage.csv
             data/processed/special_teams/*/manifest.json
             data/processed/special_teams/*/weekly_backtests.csv
+
+  draft-picks:
+    if: github.event_name == 'workflow_dispatch' && startsWith(inputs.operation, 'picks-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            database
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -c requirements-phase3.txt -r requirements.txt pyarrow
+      - name: Run draft and Phase 3 regression tests
+        run: python -m pytest tests/test_phase4_draft.py tests/test_phase3_weekly.py tests/test_phase3_valuation.py tests/test_phase3_special_teams.py -q
+      - name: Ingest verified Sleeper rookie drafts
+        if: inputs.operation == 'picks-ingest' || inputs.operation == 'picks-initialize'
+        run: python -m src.draft.pipeline ingest
+      - name: Train and validate draft pick method
+        if: inputs.operation == 'picks-train' || inputs.operation == 'picks-initialize'
+        run: python -m src.draft.pipeline train
+      - name: Publish pick values without retraining
+        if: inputs.operation == 'picks-publish' || inputs.operation == 'picks-initialize'
+        run: python -m src.draft.pipeline publish

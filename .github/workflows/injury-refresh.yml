@@ -1,0 +1,36 @@
+name: Injury report ingestion
+on:
+  pull_request:
+    paths:
+      - 'src/ingestion/nflverse/load_injuries.py'
+      - '.github/workflows/injury-refresh.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '0 15 * * 2,5'
+permissions:
+  contents: read
+concurrency:
+  group: injury-ingestion
+  cancel-in-progress: false
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - name: Load injury reports
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ "${{ github.event_name }}" = schedule ]; then
+            YEAR=$(date +%Y)
+            if [ "$(date +%m)" -le 2 ]; then YEAR=$((YEAR-1)); fi
+            python -m src.ingestion.nflverse.load_injuries --start "$YEAR" --end "$YEAR"
+          else
+            python -m src.ingestion.nflverse.load_injuries --start 2009 --end 2026
+          fi

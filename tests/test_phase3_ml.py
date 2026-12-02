@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
-from src.ml.train_production import BaselinePredictor,evaluate,make_pipeline
+from src.ml.baselines import BaselinePredictor
+from src.ml.train_production import evaluate,make_pipeline
 
 def test_metrics():
     result=evaluate([0,10],[0,10])

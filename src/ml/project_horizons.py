@@ -66,7 +66,7 @@ def run(data,out):
     detail.to_csv(out/"projections.csv",index=False)
     values.to_csv(out/"valuations.csv",index=False)
     pd.DataFrame(audits).to_csv(out/"horizon_backtests.csv",index=False)
-    (out/"manifest.json").write_text(json.dumps({"as_of_complete_season":last,"features":cols,"model":"ridge","replacement_ranks":ranks,"discount":.85,"interval":"empirical positional residual 10th/90th percentiles; not guaranteed coverage","scope":"players observed in 2025; no 2026 in-season or new rookies"},indent=2))
+    (out/"manifest.json").write_text(json.dumps({"as_of_complete_season":last,"features":cols,"model":"ridge","replacement_ranks":ranks,"discount":.85,"interval":"empirical positional residual 10th/90th percentiles; not guaranteed coverage","scope":"players observed in 2025; no 2026 in-season or new rookies","artifact_status":"experimental research; not a deployed production model"},indent=2))
     print(pd.DataFrame(audits).groupby("horizon")[["mae","interval_coverage"]].mean().to_string(),flush=True)
 
 if __name__=="__main__":

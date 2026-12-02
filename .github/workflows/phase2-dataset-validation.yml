@@ -33,6 +33,6 @@ jobs:
         run: python -m src.features.export_training --start 2005 --last-complete 2025
       - uses: actions/upload-artifact@v4
         with:
-          name: phase2-enriched-training-and-eda
+          name: phase25-injury-enriched-training-and-eda
           path: data/processed/phase2/
           retention-days: 30

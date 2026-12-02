@@ -7,6 +7,8 @@ on:
       - 'tests/test_phase3_context.py'
       - 'src/features/apply_warehouse.py'
       - 'src/ml/ablate_warehouse.py'
+      - 'src/ml/select_models.py'
+      - 'tests/test_phase3_selection.py'
       - 'tests/test_phase3_warehouse.py'
       - 'tests/test_phase3_warehouse_training.py'
       - '.github/workflows/phase3-warehouse-full.yml'
@@ -28,7 +30,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt pyarrow xgboost lightgbm catboost
-      - run: python -m pytest tests/test_phase3_warehouse.py tests/test_phase3_warehouse_training.py tests/test_phase3_context.py -q
+      - run: python -m pytest tests/test_phase3_warehouse.py tests/test_phase3_warehouse_training.py tests/test_phase3_context.py tests/test_phase3_selection.py -q
       - name: Export canonical chronological baseline
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -45,6 +47,8 @@ jobs:
         run: python -m src.ml.ablate_warehouse
       - name: Compare advanced ML and two-stage modeling on expanded features
         run: python -m src.ml.backtest --data data/processed/phase3_expanded --output data/processed/phase3_expanded_backtest
+      - name: Select chronological position-specific candidate policies
+        run: python -m src.ml.select_models --predictions data/processed/phase3_expanded_backtest/rolling_predictions.parquet --output data/processed/phase3_selection
       - name: Regenerate direct 2026–2028 player projections and valuations
         run: python -m src.ml.project_horizons --data data/processed/phase3_expanded --output data/processed/phase3_expanded_projections
       - uses: actions/upload-artifact@v4
@@ -56,6 +60,7 @@ jobs:
             data/processed/phase3_warehouse/feature_groups.json
             data/processed/phase3_expanded/model_feature_columns.json
             data/processed/phase3_ablation/
+            data/processed/phase3_selection/
             data/processed/phase3_expanded_backtest/rolling_metrics.csv
             data/processed/phase3_expanded_projections/
           retention-days: 30

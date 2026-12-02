@@ -10,6 +10,7 @@ import pandas as pd
 from supabase import create_client
 from src.features.enrich_usage import load_snapshot,fetch_dim_players,historical_roster,cleaned_name,normalize_team
 from src.features.export_training import fetch_season
+from src.features.context_features import competition, injuries
 
 VOLUME="""sacks_suffered sack_yards_lost sack_fumbles sack_fumbles_lost passing_air_yards passing_yards_after_catch passing_first_downs passing_2pt_conversions passing_10 passing_16 passing_20 passing_40 rushing_fumbles rushing_fumbles_lost rushing_first_downs rushing_2pt_conversions rushing_10 rushing_12 rushing_20 rushing_40 receiving_fumbles receiving_fumbles_lost receiving_first_downs receiving_2pt_conversions receiving_10 receiving_16 receiving_20 receiving_40 fumbles_lost fumbles fumble_recovery_own fumble_recovery_yards_own fumble_recovery_opp fumble_recovery_yards_opp fumble_recovery_tds misc_yards penalties penalty_yards special_teams_tds punt_returns punt_return_yards kickoff_returns kickoff_return_yards""".split()
 RATES="passing_cpoe pacr racr".split()
@@ -111,7 +112,10 @@ def run(data,start=None,end=None,output=None):
         w=w[w.game_id.isin(valid)]
         if w.empty:raise ValueError(f"No weekly stats {year}")
         raw=pd.read_parquet(io.BytesIO(bucket.download(f"play_by_play/{year}.parquet")),columns=["game_id","raw_play_data"])
-        pieces=[weekly_features(w),game_context(w,games),pbp_features(raw,mapping,valid)]
+        pieces=[weekly_features(w),game_context(w,games),pbp_features(raw,mapping,valid),competition(w)]
+        if year>=2009:
+            reports=pages(client,"fact_player_weekly_injuries",["player_id","week","source_player_id","team_code","report_hash","report_status","practice_status","report_primary_injury"],year,["week","source_player_id","team_code","report_hash"])
+            if not reports.empty:pieces.append(injuries(reports))
         roster=load_snapshot(bucket,"weekly_rosters",year)
         snaps=load_snapshot(bucket,"snap_counts",year)
         if roster is not None and snaps is not None:
@@ -138,6 +142,7 @@ def run(data,start=None,end=None,output=None):
         "team_context":[c for c in extra if c.startswith("context_")],
         "play_by_play":[c for c in extra if c.startswith("pbp_")],
         "snap_share":[c for c in extra if c.startswith("snap_share_")],
+        "injury_extra":[c for c in extra if c.startswith("injury_extra_")],
     }
     if sorted(sum(groups.values(),[]))!=extra:
         raise ValueError("Unassigned warehouse feature group")

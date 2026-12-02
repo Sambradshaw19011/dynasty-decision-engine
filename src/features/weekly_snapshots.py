@@ -147,7 +147,7 @@ def snapshots(scores, stats, games, players, season, complete, injuries=None, ro
         frames.append(f.reset_index())
     return pd.concat(frames,ignore_index=True),cutoff
 
-def roster_rows(client, players, sleeper_ids, year, cutoff_weeks, *, current=False, positions=POSITIONS):
+def roster_rows(client, players, sleeper_ids, year, cutoff_weeks, *, current=False, positions=POSITIONS, strict_week=None):
     roster = None if current else load_snapshot(client.storage.from_(BUCKET), "weekly_rosters", year)
     if roster is None or not cutoff_weeks.issubset(roster.loc[roster.game_type.eq("REG"), "week"]):
         url = f"https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_{year}.parquet"
@@ -171,6 +171,8 @@ def roster_rows(client, players, sleeper_ids, year, cutoff_weeks, *, current=Fal
             print(f"{year}: {conflict.sum()} roster rows have a conflicting Sleeper crosswalk; retaining GSIS", flush=True)
         roster["player_id"] = roster.player_id.fillna(sleeper)
     print(f"{year}: {roster.player_id.isna().sum()} eligible roster rows without a canonical mapping", flush=True)
+    if strict_week is not None and (roster.week.eq(strict_week) & roster.player_id.isna()).any():
+        raise ValueError(f"Unmapped eligible kicker in {year} week {strict_week}")
     roster = roster.dropna(subset=["player_id"])
     # Prefer the active assignment in the event of a same-week transaction.
     roster["_active"] = roster.status.eq("ACT")
@@ -222,7 +224,14 @@ def run(client,start,last_complete,current,output, *, latest_only=False, setting
         injuries=pages(client,"fact_player_weekly_injuries",["player_id","week","report_status","report_hash","source_player_id"],year,["week","source_player_id","report_hash"])
         finalized = games.home_score.notna() & games.away_score.notna()
         required_weeks = set(games.loc[finalized, "week"])
-        roster = roster_rows(client, players, sleeper_ids, year, required_weeks, current=year == current, positions=positions)
+        strict_week = None
+        if year == current and tuple(positions) == ("K",):
+            for week, complete in finalized.groupby(games.week).all().items():
+                if week != (strict_week or 0) + 1 or not complete:
+                    break
+                strict_week = week
+        roster = roster_rows(client, players, sleeper_ids, year, required_weeks, current=year == current,
+                             positions=positions, strict_week=strict_week)
         frame, cutoff = snapshots(scores, stats, games, players, year, year <= last_complete,
                                   injuries, roster, latest_only=latest_only, positions=positions, usage=usage)
         frame["scoring_settings_id"]=setting

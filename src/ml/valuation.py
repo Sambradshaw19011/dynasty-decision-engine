@@ -58,6 +58,7 @@ def value_weekly_players(projections, teams, roster_positions, discount=0.85, *,
     lineup = LEAGUE_SLOTS
     if expanded:
         roster_positions = [POSITION_ALIASES.get(slot, slot) for slot in roster_positions]
+        projections = projections.assign(position=projections.position.replace(POSITION_ALIASES))
         lineup = {**LEAGUE_SLOTS, **SPECIAL_SLOTS}
     if set(roster_positions) - lineup.keys() - OTHER_SLOTS:
         raise ValueError("Unknown lineup slot")

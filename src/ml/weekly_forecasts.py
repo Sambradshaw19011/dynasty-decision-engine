@@ -19,7 +19,6 @@ from threadpoolctl import threadpool_limits
 
 KEY = ["player_id", "scoring_settings_id"]
 RANKS = {"QB": 12, "RB": 24, "WR": 36, "TE": 12}
-ASSET_RANKS = {"K": 12, "D/ST": 12}
 TARGETS = ("remaining_points", "future_1", "future_2", "future_3")
 GAME_TARGETS = ("remaining_games_observed", "games_1", "games_2", "games_3")
 CANDIDATES = ("baseline", "ridge", "boosting", "two_stage")

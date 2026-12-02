@@ -78,6 +78,10 @@ def verify_offense(client, offensive, setting, season, cutoff, model_version):
     if not base:
         return
     run_id = base[0]["run_id"]
+    expanded = client.table("fact_fantasy_asset_valuation").select("asset_id").eq(
+        "run_id", run_id).limit(1).execute().data
+    if expanded:
+        return
     run_meta = client.table("fact_projection_run").select("season_id,cutoff_week,model_version").eq(
         "run_id", run_id).single().execute().data
     if (run_meta["season_id"], run_meta["cutoff_week"], run_meta["model_version"]) != (season, cutoff, model_version):

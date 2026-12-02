@@ -54,3 +54,25 @@ def test_dedicated_slots_and_ineligible_special_teams():
     assert kicker.overall_rank.isna().all() and kicker.trade_value.eq(0).all()
     assert detail.loc[detail.position.eq("K"), "replacement_points"].isna().all()
     assert values.loc[values.player_id.eq("D/ST0"), "trade_value"].iloc[0] == 100
+
+
+def test_missing_defensive_stats_and_byes_are_not_observed_zeros():
+    codes = [f"T{i}" for i in range(32)]
+    teams = {code: code for code in codes}
+    games = pd.DataFrame([
+        dict(game_id=f"{week}-{i}", week=week, home_team_code=codes[i], away_team_code=codes[i + 1],
+             home_score=20, away_score=10)
+        for week in (1, 2) for i in range(2 if week == 1 else 0, 32, 2)
+    ])
+    scores = pd.DataFrame([
+        dict(game_id=row.game_id, team_code=team, calculated_points=4,
+             scoring_breakdown={"sacks": 0, "has_team_stats": team != "T2"})
+        for row in games.itertuples() for team in (row.home_team_code, row.away_team_code)
+    ])
+    first = team_snapshots(games, scores, teams, 2025, True).query("cutoff_week == 1").set_index("player_id")
+    assert len(first) == 32
+    assert pd.isna(first.loc["T0", "observed_games"])
+    assert first.loc["T0", "remaining_team_games"] == 1
+    assert pd.isna(first.loc["T2", "sacks_per_game"])
+    assert first.loc["T2", "points_to_date"] == 4
+    assert first.loc["T3", "sacks_per_game"] == 0

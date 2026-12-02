@@ -10,6 +10,13 @@ def value_players(projections, replacement_ranks, discount=0.85):
     if not required.issubset(projections): raise ValueError("Missing projection fields")
     if not 0<discount<=1: raise ValueError("Invalid discount")
     if projections.duplicated(["player_id","horizon"]).any(): raise ValueError("Duplicate projection")
+    counts=projections.groupby("player_id").horizon.nunique()
+    if (counts != 3).any(): raise ValueError("All three projection horizons required for each player")
+    if projections.groupby("player_id").model_position.nunique().gt(1).any():
+        raise ValueError("Conflicting player positions across horizons")
+    if ((projections.lower > projections.projected_points) |
+        (projections.projected_points > projections.upper)).any():
+        raise ValueError("Invalid prediction interval ordering")
     if not projections.horizon.isin([1,2,3]).all(): raise ValueError("Invalid horizon")
     if not np.isfinite(projections[["projected_points","lower","upper"]]).all().all(): raise ValueError("Nonfinite projection")
     p=projections.copy()

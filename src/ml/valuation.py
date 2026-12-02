@@ -31,3 +31,61 @@ def value_players(projections, replacement_ranks, discount=0.85):
     maximum=result.value.max()
     result["value_100"]=100*result.value/maximum if maximum>0 else 0.
     return result,p
+
+
+LEAGUE_SLOTS = {
+    "QB": {"QB"},
+    "RB": {"RB"},
+    "WR": {"WR"},
+    "TE": {"TE"},
+    "FLEX": {"RB", "WR", "TE"},
+    "SUPER_FLEX": {"QB", "RB", "WR", "TE"},
+    "REC_FLEX": {"WR", "TE"},
+    "WRRB_FLEX": {"WR", "RB"},
+}
+OTHER_SLOTS = {"BN", "IR", "TAXI", "K", "DEF", "DL", "LB", "DB", "IDP_FLEX"}
+
+
+def value_weekly_players(projections, teams, roster_positions, discount=0.85):
+    """Allocate league starters and value points above the best unassigned player."""
+    from scipy.optimize import linear_sum_assignment
+
+    keys = ["player_id", "position"]
+    if not isinstance(teams, int) or teams < 1 or not 0 < discount <= 1:
+        raise ValueError("Invalid valuation configuration")
+    if set(roster_positions) - LEAGUE_SLOTS.keys() - OTHER_SLOTS:
+        raise ValueError("Unknown lineup slot")
+    slots = [LEAGUE_SLOTS[slot] for slot in roster_positions if slot in LEAGUE_SLOTS] * teams
+    if not slots:
+        raise ValueError("No eligible starting slots")
+    horizons = {0, 1, 2, 3}
+    if (projections.empty or projections.duplicated(["player_id", "horizon"]).any()
+            or set(projections.horizon) != horizons
+            or not projections.groupby("player_id").horizon.nunique().eq(len(horizons)).all()
+            or not projections.groupby("player_id").position.nunique().eq(1).all()
+            or not np.isfinite(projections.projected_points).all()):
+        raise ValueError("Invalid projection population")
+    values = []
+    for horizon, players in projections.groupby("horizon"):
+        players = players.sort_values("player_id").copy()
+        points = players.projected_points.to_numpy()
+        eligible = np.array([players.position.isin(slot).to_numpy() for slot in slots])
+        costs = np.where(eligible, -points, np.inf)
+        if len(players) < len(slots):
+            raise ValueError("Insufficient players for league lineup")
+        _, assigned = linear_sum_assignment(costs)
+        available = players.iloc[np.setdiff1d(np.arange(len(players)), assigned)]
+        replacement = available.groupby("position").projected_points.max()
+        players["replacement_points"] = players.position.map(replacement)
+        if players.replacement_points.isna().any():
+            raise ValueError("Missing unassigned positional replacement players")
+        players["value"] = (players.projected_points - players.replacement_points).clip(lower=0) * discount**horizon
+        values.append(players)
+    detail = pd.concat(values, ignore_index=True)
+    result = detail.groupby(keys, as_index=False).value.sum()
+    result = result.sort_values(["value", "player_id"], ascending=[False, True]).reset_index(drop=True)
+    result["overall_rank"] = result.index + 1
+    result["position_rank"] = result.groupby("position").cumcount() + 1
+    maximum = result.value.max()
+    result["trade_value"] = 100 * result.value / maximum if maximum > 0 else 0.0
+    return result, detail

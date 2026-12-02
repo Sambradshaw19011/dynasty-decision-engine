@@ -2,6 +2,7 @@ name: Phase 3 Weekly Forecast Research
 on:
   pull_request:
     paths:
+      - 'requirements-phase3.txt'
       - 'src/features/weekly_snapshots.py'
       - 'src/ml/weekly_forecasts.py'
       - 'tests/test_phase3_weekly.py'
@@ -21,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install -r requirements.txt pyarrow
+      - run: pip install -c requirements-phase3.txt -r requirements.txt pyarrow
       - run: python -m pytest tests/test_phase3_weekly.py -q
       - name: Extract historical and current weekly snapshots
         env:
@@ -33,6 +34,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: phase3-weekly-research
-          path: data/processed/weekly_forecasts/
+          path: |
+            data/processed/weekly_forecasts/
+            data/processed/weekly/weekly_feature_coverage.csv
           if-no-files-found: error
           retention-days: 30

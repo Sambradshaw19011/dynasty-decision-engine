@@ -66,3 +66,18 @@ def test_ranking_metrics_per_cutoff():
     assert result["spearman"]==pytest.approx(0)
     assert result["top_k_overlap"]==pytest.approx(0.5)
     assert result["ranking_groups"]==2
+
+
+def test_weekly_roster_preserves_missing_production_and_cutoff():
+    s, u, g, p = fixture()
+    depth = p.iloc[[0]].assign(player_id="q")
+    roster = pd.DataFrame([
+        {"player_id": player, "week": week, "position": "QB", "status": "RES", "team": "KC"}
+        for player, weeks in [("p", (1, 2, 3)), ("q", (2, 3))] for week in weeks
+    ])
+    f, _ = snapshots(s, u, g, pd.concat([p, depth]), 2025, True, roster=roster)
+    q = f[f.player_id.eq("q")]
+    assert q.cutoff_week.tolist() == [2, 3]
+    assert q.points_to_date.isna().all()
+    assert q.observed_games.isna().all()
+    assert q.remaining_points.eq(0).all()

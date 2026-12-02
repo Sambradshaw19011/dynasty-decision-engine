@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 from src.ml.valuation import value_players
 
 def test_replacement_and_discount():
@@ -18,3 +19,22 @@ def test_incomplete_horizon_and_bad_intervals_rejected():
     broken.loc[broken.index[0],"lower"]=120
     with pytest.raises(ValueError,match="interval"):
         value_players(broken,{"QB":2})
+
+
+def test_superflex_consumes_qb_replacement_and_values_four_horizons():
+    from src.ml.valuation import value_weekly_players
+
+    points = {"QB": [120, 100, 60], "RB": [90, 80, 50], "WR": [70, 40], "TE": [30, 10]}
+    frame = pd.DataFrame([
+        {"player_id": f"{position}{i}", "position": position, "horizon": horizon,
+         "projected_points": score}
+        for position, scores in points.items() for i, score in enumerate(scores)
+        for horizon in range(4)
+    ])
+    values, detail = value_weekly_players(frame, 1, ["QB", "RB", "FLEX", "SUPER_FLEX"], .5)
+    joe = values.loc[values.player_id.eq("QB0")].iloc[0]
+    assert joe.value == 60 * (1 + .5 + .25 + .125)
+    assert joe.trade_value == 100
+    assert detail.loc[detail.position.eq("RB"), "replacement_points"].eq(50).all()
+    with pytest.raises(ValueError, match="Invalid projection"):
+        value_weekly_players(frame.iloc[1:], 1, ["QB"], .5)

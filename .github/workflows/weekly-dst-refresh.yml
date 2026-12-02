@@ -4,6 +4,14 @@ on:
     - cron: "0 14 * * 2"
     - cron: "0 14 * * 5"
   workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [refresh, train-and-publish, publish]
+        default: refresh
+      season:
+        type: number
+        default: 2026
 permissions:
   contents: read
 concurrency:
@@ -11,6 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
+    if: github.event_name == 'schedule' || inputs.operation == 'refresh'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -22,7 +31,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyarrow
+          pip install -c requirements-phase3.txt -r requirements.txt pyarrow
       - name: Refresh schedule and weekly player statistics
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -42,3 +51,46 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python -m src.ingestion.nflverse.refresh_player_scores --load --weeks 5
+      - name: Validate completed week and publish forecasts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          REQUESTED_SEASON: ${{ inputs.season }}
+        run: python -m src.ml.weekly_inference publish --season "${REQUESTED_SEASON:-2026}"
+
+  projections:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation != 'refresh'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      FORECAST_SEASON: ${{ inputs.season }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-phase3.txt
+      - run: pip install -c requirements-phase3.txt -r requirements.txt pyarrow
+      - name: Test weekly forecasting contract
+        run: python -m pytest tests/test_phase3_weekly.py tests/test_phase3_valuation.py -q
+      - name: Train and validate versioned models
+        if: inputs.operation == 'train-and-publish'
+        run: |
+          python -m src.features.weekly_snapshots --start 2005 --last-complete "$((FORECAST_SEASON - 1))" --current "$FORECAST_SEASON" --output data/processed/weekly
+          python -m src.ml.weekly_forecasts --snapshots data/processed/weekly/weekly_snapshots.parquet --last-complete "$((FORECAST_SEASON - 1))" --output data/processed/weekly_forecasts
+          python -m src.ml.weekly_inference register --artifact-dir data/processed/weekly_forecasts
+      - name: Publish latest validated results
+        run: python -m src.ml.weekly_inference publish --season "$FORECAST_SEASON"
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.operation == 'train-and-publish'
+        with:
+          name: weekly-validation
+          path: |
+            data/processed/weekly/weekly_feature_coverage.csv
+            data/processed/weekly_forecasts/manifest.json
+            data/processed/weekly_forecasts/weekly_backtests.csv

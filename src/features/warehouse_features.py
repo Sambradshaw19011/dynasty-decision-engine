@@ -18,7 +18,8 @@ TREND="attempts passing_yards carries rushing_yards targets receptions receiving
 
 def pages(client,table,columns,year,order,regular=True):
     rows=[]
-    for offset in range(0,1000000,1000):
+    offset = 0
+    while offset < 1_000_000:
         q=client.table(table).select(",".join(columns)).eq("season_id",year)
         if regular:q=q.eq("season_type","REG")
         for key in order:q=q.order(key)
@@ -33,7 +34,9 @@ def pages(client,table,columns,year,order,regular=True):
                 print(f"Timeout retrieving {table} season {year}, offset {offset}; retry {attempt+1}/3 after {seconds}s",flush=True)
                 time.sleep(seconds)
         rows.extend(batch)
-        if len(batch)<1000:return pd.DataFrame(rows,columns=columns)
+        if not batch:
+            return pd.DataFrame(rows, columns=columns)
+        offset += len(batch)
     raise ValueError("Pagination limit exceeded")
 
 def weekly_features(w):

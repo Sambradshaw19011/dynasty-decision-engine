@@ -103,3 +103,55 @@ tables have been changed by this research.
 - Promote an ML model only after it wins a defensible out-of-time
   evaluation, then add production inference/API integration and refresh
   scheduling with source completeness/freshness gates.
+
+## Weekly production forecasts
+
+Weekly QB, RB, WR and TE snapshots use the corresponding NFLverse weekly
+roster and finalized schedule. Roster eligibility includes reserve, inactive,
+and developmental players with a canonical GSIS mapping. Off-roster players
+who recorded production during a completed season contribute to their annual
+historical outcomes. A roster player without a stat line has missing production
+features. An absent score on a recorded stat line represents zero points in the
+canonical scoring pipeline. Source coverage counts are available in
+`weekly_feature_coverage.csv`.
+
+Training compares a production baseline, ridge, histogram gradient boosting,
+and a two-stage observed-games and points-per-game model. Candidate selection
+uses average chronological validation MAE by position and horizon. The policy
+is separately evaluated by selecting from earlier folds whose target seasons
+had completed before each evaluation fold. The annual full-warehouse backfill
+also compares XGBoost, LightGBM, and CatBoost. Limited-history players receive
+the historical position and cutoff-week cohort mean. No probability or
+prediction interval is published.
+
+The **Weekly D/ST Refresh** workflow runs source refresh, canonical offensive
+scoring, completed-week validation, and projection publication in that order.
+Use its manual `train-and-publish` operation to initialize a season or change
+the scoring model. The manual `publish` operation retries inference with the
+current registered bundle. Inference reads the active season and three prior
+seasons and reuses the registered preprocessing and model pipelines. When the
+season rolls forward, update the scheduled season default in the workflow and
+register a bundle for that season before the first scheduled publication.
+
+Apply `database/migrations/006_phase3_publication.sql` before first use. Model
+artifacts live under `phase3/weekly-models/` in the private `nflverse-data`
+bucket. The registry stores the checksum, feature names, training cutoff,
+scoring configuration, dependency versions, selected candidates and holdout
+metrics. Training verifies that loading a saved artifact reproduces the
+current-season predictions.
+
+Server-side consumers read `v_current_player_projections` and
+`v_current_player_dynasty_valuations` scoped by `scoring_settings_id`. Horizon
+0 is remaining current-season production. Horizons 1–3 are full subsequent
+regular seasons. The publication pointer advances transactionally after
+four-horizon, ranking, identifier and constraint checks. Repeating an identical
+publication returns the existing run. If inference or publication fails, the
+previous pointer stays in place. The views require a server-side service-role
+connection.
+
+Dynasty valuation fills the league's eligible starter slots, including flex and
+superflex, to maximize projected points separately for each horizon. The best
+unassigned player at each position defines replacement. Positive points above
+replacement are discounted by `discount ** horizon` (default 0.85) and summed.
+Ranks break ties by canonical player ID. The highest value is scaled to 100.
+Team count and lineup slots come from the fantasy league dimension.

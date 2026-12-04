@@ -29,7 +29,8 @@ def fixture_snapshot():
             key=f"{year}-1-{slot}-{mode}"
             picks[key]=dict(id=key,draft_year=year,round_number=1,slot=slot,estimate=mode,
                             expected_points=110,seasons_valued=2030-year,raw_value=30,trade_value=30,
-                            method="nfl_draft_capital_proxy",sample_count=100)
+                            method="nfl_draft_capital_proxy",sample_count=100,
+                            slot_distribution=[{"slot": s} for s in ([1] if mode=="early" else [2] if mode=="late" else [1,2])])
     return dict(profile=CONFIG.copy(),assets=assets,picks=picks)
 
 
@@ -42,10 +43,28 @@ class FixtureWarehouse:
         return {i:IDS[int(i)-1] for i in ids if i.isdigit() and 1<=int(i)<=len(IDS)}
     def assert_current(self,snapshot,include_picks):
         return None
+    def rows(self, table, select, filters, order, cap):
+        assert table == "dim_game"
+        teams = ("KC BUF ARI ATL BAL CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX LAC LAR "
+                 "LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS").split()
+        return [dict(week=week,home_team_code=teams[i],away_team_code=teams[i+1])
+                for week in range(1,19) for i in range(0,len(teams),2)]
+    def by_ids(self,table,select,column,ids,filters,**options):
+        if table=="fact_player_weekly_injuries":
+            return [dict(player_id=IDS[0],report_status="questionable",retrieved_at="2026-12-01T00:00:00Z")] if IDS[0] in ids else []
+        assert filters["scoring_settings_id"] == f"eq.{SCORING}"
+        limit = int(filters.get("week", "lte.18").split(".")[-1])
+        return [{column:key, "week":week, "calculated_points": 3*week%19-7+(i%4)}
+                for i,key in enumerate(sorted(ids)) for week in range(1,limit+1)]
 
 
 class FixtureSleeper:
     def get(self,path):
+        if path=="state/nfl":
+            return dict(season="2026",season_type="regular",week=13)
+        if "/matchups/" in path:
+            return [dict(roster_id=1,matchup_id=1,points=100.5,custom_points=None),
+                    dict(roster_id=2,matchup_id=1,points=90,custom_points=101)]
         if path.endswith("/rosters"):
             return [dict(roster_id=1,owner_id="owner1",players=["1","2","5","BUF"],starters=["1","5","BUF"]),
                     dict(roster_id=2,owner_id="owner2",players=["7","8","11","12"],starters=["7","11","12"])]
@@ -57,7 +76,8 @@ class FixtureSleeper:
             return dict(user_id="owner1")
         league=dict(league_id="100", sport="nfl", season="2026", name="Fixture League",
                     total_rosters=2,roster_positions=["QB","SUPER_FLEX","K","DEF","BN"],
-                    scoring_settings={"rec":1,"bonus_rec_te":1},settings={"draft_rounds":1})
+                    scoring_settings={"rec":1,"bonus_rec_te":1},
+                    status="in_season",settings={"draft_rounds":1,"playoff_teams":2,"playoff_week_start":15})
         return [league] if "/leagues/" in path else league
 
 

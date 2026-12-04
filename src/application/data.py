@@ -115,7 +115,7 @@ class Warehouse:
             return rows
         raise DataError("Warehouse response exceeded its supported size")
 
-    def by_ids(self, table, select, column, ids, filters=None):
+    def by_ids(self, table, select, column, ids, filters=None, *, order=None, cap=300):
         ids = sorted(set(ids))
         if any(not re.fullmatch(r"[A-Za-z0-9-]{1,50}", item) for item in ids):
             raise DataError("Invalid canonical identity",422,"invalid_identity")
@@ -123,7 +123,7 @@ class Warehouse:
         for start in range(0,len(ids),75):
             options = dict(filters or {})
             options[column] = "in.("+",".join(ids[start:start+75])+")"
-            rows.extend(self.rows(table,select,options,order=column,cap=300))
+            rows.extend(self.rows(table,select,options,order=order or column,cap=cap))
         return rows
 
     def snapshot(self):

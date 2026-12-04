@@ -2,6 +2,8 @@
 import os
 from functools import lru_cache
 from pathlib import Path
+from threading import BoundedSemaphore
+from time import perf_counter
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -14,14 +16,22 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
 from .analysis import analyze_league, evaluate_trade
+from .advanced import latest_injuries, load_context, nfl_schedule, strategy
 from .data import DataError, Sleeper, Warehouse, position, team_code
 from .league import import_leagues, league_data
+from .pick_scenarios import heuristic_picks, reprice_owned_picks
+from .recommendations import recommend
+from .risk import availability, forecast_risk, histories
+from .season import simulate
 
 LeagueID = Annotated[str, RoutePath(pattern=r"^[0-9]{1,25}$")]
 Offset = Annotated[int, Query(ge=0,le=5000)]
 Limit = Annotated[int, Query(ge=1,le=100)]
 Season = Annotated[int, Query(ge=2005,le=2100)]
 LeagueQuery = Annotated[str|None, Query(pattern=r"^[0-9]{1,25}$")]
+Bracket = Literal["unconfirmed", "fixed", "reseed"]
+Seed = Annotated[int, Query(ge=0,le=4294967295)]
+ANALYTICS_CAPACITY = BoundedSemaphore(2)
 
 
 class ImportRequest(BaseModel):
@@ -49,6 +59,7 @@ class TradeRequest(BaseModel):
     side_a: list[Leg] = Field(min_length=1,max_length=12)
     side_b: list[Leg] = Field(min_length=1,max_length=12)
     fairness_band: float = Field(default=.1,ge=0,le=.5,allow_inf_nan=False)
+    pick_method: Literal["published", "heuristic"] = "published"
     league_id: str|None = Field(default=None,pattern=r"^[0-9]{1,25}$")
     roster_a: int|None = Field(default=None,ge=1,le=100)
     roster_b: int|None = Field(default=None,ge=1,le=100)
@@ -98,7 +109,7 @@ class BodyLimit:
 
 
 load_dotenv()
-app=FastAPI(title="Dynasty Decision Engine",version="4.7")
+app=FastAPI(title="Dynasty Decision Engine",version="5.0")
 app.add_middleware(BodyLimit)
 origins=[origin.strip() for origin in os.getenv("APP_ALLOWED_ORIGINS","").split(",") if origin.strip()]
 if any(not origin.startswith(("https://","http://")) or "*" in origin for origin in origins):
@@ -197,6 +208,33 @@ def projections(asset_id:UUID,db=Depends(warehouse)):
     return envelope(snapshot,items=find_asset(snapshot,asset_id)["projections"])
 
 
+def analytics_slot():
+    if not ANALYTICS_CAPACITY.acquire(blocking=False):
+        raise DataError("Analytics is busy. Retry shortly.", 429, "analytics_busy")
+    try:
+        yield
+    finally:
+        ANALYTICS_CAPACITY.release()
+
+
+@app.get("/api/assets/{asset_id}/risk", dependencies=[Depends(analytics_slot)])
+def asset_risk(asset_id:UUID,db=Depends(warehouse)):
+    snapshot = db.snapshot()
+    asset = find_asset(snapshot, asset_id)
+    profile = snapshot["profile"]
+    season, cutoff = profile["season_id"], profile["cutoff_week"]
+    cohort = [row for row in snapshot["assets"].values() if row["position"] == asset["position"]]
+    cohort = sorted(cohort, key=lambda row: row["asset_id"])[:48]
+    assets = {row["asset_id"]: row for row in [*cohort, asset]}
+    schedule = nfl_schedule(db, season)
+    records = histories(db, assets, profile["scoring_settings_id"], season, cutoff)
+    risk = forecast_risk(assets, records, schedule, cutoff, cutoff+1).get(str(asset_id))
+    injuries = latest_injuries(db, season, cutoff+1, {str(asset_id): risk}, assets) if risk else {}
+    injury = injuries.get(cutoff+1, {}).get(str(asset_id))
+    return envelope(snapshot, risk=risk, week=cutoff+1, injury_status=injury or "unknown",
+                    availability_assumption=availability(injury) if risk else None)
+
+
 @app.get("/api/assets/{asset_id}/history")
 def history(asset_id:UUID,season:Season|None=None,db=Depends(warehouse)):
     snapshot=db.snapshot()
@@ -215,15 +253,19 @@ def history(asset_id:UUID,season:Season|None=None,db=Depends(warehouse)):
 @app.get("/api/draft-picks")
 def draft_picks(year:Season|None=None,round:Annotated[int|None,Query(ge=1,le=8)]=None,
                 slot:Annotated[int|None,Query(ge=0,le=32)]=None, estimate:Literal["exact","round","early","mid","late"]|None=None,
-                offset:Offset=0,limit:Limit=100,db=Depends(warehouse)):
+                method:Literal["published", "heuristic"]="published",offset:Offset=0,limit:Limit=100,db=Depends(warehouse)):
     snapshot=db.snapshot()
+    if method == "heuristic":
+        snapshot = heuristic_picks(snapshot)
     result=[r for r in snapshot["picks"].values() if (year is None or r["draft_year"]==year)
             and (round is None or r["round_number"]==round) and (slot is None or r["slot"]==slot)
             and (estimate is None or r["estimate"]==estimate)]
     return envelope(snapshot,status=snapshot["profile"]["pick_status"],
         years=sorted({r["draft_year"] for r in snapshot["picks"].values()}),
         rounds=sorted({r["round_number"] for r in snapshot["picks"].values()}),
-        limitation="Provisional NFL draft-capital proxy. Unknown slots use a uniform distribution over their range.",
+        limitation=("Heuristic rookie slot curve. Unknown slots are uniform within the selected tier."
+                    if method == "heuristic" else
+                    "Provisional NFL draft-capital proxy. Unknown slots use a uniform distribution over their range."),
         **paginate(result,offset,limit))
 
 
@@ -248,6 +290,42 @@ def league_analysis(league_id:LeagueID,db=Depends(warehouse),source=Depends(slee
     return envelope(snapshot,league=league,analysis=analyze_league(league,snapshot))
 
 
+@app.get("/api/leagues/{league_id}/season-outlook", dependencies=[Depends(analytics_slot)])
+def season_outlook(league_id:LeagueID, trials:Annotated[int,Query(ge=100,le=5000)]=5000, seed:Seed=42,
+                   bracket:Bracket="unconfirmed", db=Depends(warehouse), source=Depends(sleeper)):
+    start = perf_counter()
+    snapshot = db.snapshot()
+    league = league_data(source,db,league_id,snapshot)
+    context = load_context(db,source,league,snapshot)
+    simulation_started = perf_counter()
+    simulation = simulate(league,context,trials,seed,bracket)
+    simulation_seconds = round(perf_counter()-simulation_started,4)
+    strategy_rows = strategy(league,snapshot,simulation,context["profiles"])
+    return envelope(snapshot, league_id=league_id, simulation=simulation, strategy=strategy_rows,
+                    provenance={key:context[key] for key in ("published_at","model_cutoff","input_seconds")},
+                    weekly_coverage=len(context["profiles"]), simulation_seconds=simulation_seconds,
+                    request_seconds=round(perf_counter()-start,4))
+
+
+@app.get("/api/leagues/{league_id}/trade-recommendations", dependencies=[Depends(analytics_slot)])
+def trade_recommendations(league_id:LeagueID, roster_a:Annotated[int,Query(ge=1,le=100)],
+                          roster_b:Annotated[int,Query(ge=1,le=100)],
+                          fairness:Annotated[float,Query(ge=0,le=.5,allow_inf_nan=False)]=.10,
+                          trials:Annotated[int,Query(ge=100,le=1000)]=500, seed:Seed=42,
+                          bracket:Bracket="unconfirmed", pick_method:Literal["published","heuristic"]="heuristic",
+                          db=Depends(warehouse),source=Depends(sleeper)):
+    snapshot = db.snapshot()
+    league = league_data(source,db,league_id,snapshot)
+    context = load_context(db,source,league,snapshot)
+    baseline = simulate(league,context,trials,seed,bracket)
+    if pick_method == "heuristic":
+        snapshot = heuristic_picks(snapshot)
+        league = reprice_owned_picks(league, snapshot)
+    reports = strategy(league,snapshot,baseline,context["profiles"])
+    result = recommend(league,snapshot,context,roster_a,roster_b,fairness,trials,seed,bracket,reports["teams"])
+    return envelope(snapshot,league_id=league_id,result=result)
+
+
 @app.get("/api/rosters/{roster_id}/analysis")
 def roster_analysis(roster_id:Annotated[int,RoutePath(ge=1,le=100)],league_id:LeagueQuery=None,
                     db=Depends(warehouse),source=Depends(sleeper)):
@@ -269,6 +347,9 @@ def trade(body:TradeRequest,db=Depends(warehouse),source=Depends(sleeper)):
                                for key in ("player_run_id","scoring_settings_id","pick_run_id")})
     league=league_data(source,db,body.league_id,snapshot) if body.league_id else None
     db.assert_current(snapshot,any(leg.kind=="pick" for leg in [*body.side_a,*body.side_b]))
+    if body.pick_method == "heuristic":
+        snapshot = heuristic_picks(snapshot)
+        league = reprice_owned_picks(league, snapshot)
     return envelope(snapshot,result=evaluate_trade(body,snapshot,league))
 
 

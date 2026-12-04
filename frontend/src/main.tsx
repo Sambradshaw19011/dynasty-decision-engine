@@ -59,9 +59,10 @@ type Pick = {
   estimate: string;
   trade_value: number;
   sample_count: number;
-  expected_points: number;
+  expected_points: number | null;
   seasons_valued: number;
   method: string;
+  value_range?: [number, number];
 };
 type OwnedPick = {
   id: string;
@@ -158,6 +159,7 @@ const nav = [
   ["/picks", "Draft picks", "◇"],
   ["/league", "League & rosters", "▦"],
   ["/trade", "Trade evaluator", "⇄"],
+  ["/outlook", "Season outlook", "◷"],
   ["/settings", "Settings & sources", "⚙"],
 ];
 const fmt = (n: number | null | undefined, d = 1) =>
@@ -765,6 +767,7 @@ function AssetDetail() {
         <Metric label="Overall rank" value={a.overall_rank ?? "—"} />
         <Metric label="Position rank" value={a.position_rank} />
       </div>
+      {id && <PlayerRisk id={id} />}
       <div className="grid">
         <Panel title="Projected fantasy points">
           <Chart
@@ -835,8 +838,9 @@ function AssetDetail() {
 function Picks() {
   const [year, Y] = useState(""),
     [round, R] = useState("1"),
-    [estimate, E] = useState("");
-  const url = new URLSearchParams({ round });
+    [estimate, E] = useState(""),
+    [method, chooseMethod] = useState("published");
+  const url = new URLSearchParams({ round, method });
   if (year) url.set("year", year);
   if (estimate) url.set("estimate", estimate);
   const data = useData<PickPage>("/draft-picks?" + url);
@@ -852,10 +856,16 @@ function Picks() {
       />
       <Panel title="Rookie capital">
         <div className="notice">
-          Provisional NFL draft-capital proxy. Unknown slots are uniform across
-          their selected range. Later drafts include fewer forecast seasons.
+          {d?.limitation || "Unknown slots are uniform across their selected range."}
         </div>
         <div className="filters">
+          <label>
+            Pick valuation method
+            <select value={method} onChange={(e) => chooseMethod(e.target.value)}>
+              <option value="published">Published draft-capital proxy</option>
+              <option value="heuristic">Heuristic rookie slot curve</option>
+            </select>
+          </label>
           <label>
             Draft year
             <select value={chosen} onChange={(e) => Y(e.target.value)}>
@@ -874,7 +884,7 @@ function Picks() {
           </label>
           <label>
             Estimate
-            <select value={estimate} onChange={(e) => E(e.target.value)}>
+            <select aria-label="Estimate" value={estimate} onChange={(e) => E(e.target.value)}>
               <option value="">All estimates</option>
               {["exact", "round", "early", "mid", "late"].map((k) => (
                 <option key={k}>{k}</option>
@@ -905,9 +915,7 @@ function Picks() {
                   "Pick",
                   "Estimate",
                   "Value",
-                  "Expected points",
-                  "Seasons",
-                  "Samples",
+                  ...(method === "heuristic" ? ["Slot value range"] : ["Expected points", "Seasons", "Samples"]),
                 ]}
               >
                 {shown.map((p) => (
@@ -915,9 +923,11 @@ function Picks() {
                     <td>{pickName(p)}</td>
                     <td>{p.estimate}</td>
                     <td className="value">{fmt(p.trade_value, 2)}</td>
-                    <td>{fmt(p.expected_points)}</td>
-                    <td>{p.seasons_valued}</td>
-                    <td>{p.sample_count}</td>
+                    {method === "heuristic" ? <td>{p.value_range?.map(value => fmt(value, 2)).join(" to ")}</td> : <>
+                      <td>{fmt(p.expected_points)}</td>
+                      <td>{p.seasons_valued}</td>
+                      <td>{p.sample_count}</td>
+                    </>}
                   </tr>
                 ))}
               </Table>
@@ -1287,7 +1297,8 @@ function TradePage() {
     [leagueId, L] = useState(params.get("league") || ""),
     [a, A] = useState(0),
     [b, B] = useState(0),
-    [band, F] = useState(10);
+    [band, F] = useState(10),
+    [pickMethod, setPickMethod] = useState("published");
   const [left, Left] = useState<Leg[]>([]),
     [right, Right] = useState<Leg[]>([]);
   const [error, Err] = useState(""),
@@ -1337,6 +1348,7 @@ function TradePage() {
         side_a: left.map(({ kind, id, scenario }) => ({ kind, id, scenario })),
         side_b: right.map(({ kind, id, scenario }) => ({ kind, id, scenario })),
         fairness_band: band / 100,
+        pick_method: pickMethod,
         ...(mode
           ? { league_id: leagueId || p.league_id, roster_a: a, roster_b: b }
           : {}),
@@ -1360,6 +1372,16 @@ function TradePage() {
         <>
           <Panel title="Comparison settings">
             <div className="filters">
+              <label>
+                Pick valuation method
+                <select value={pickMethod} onChange={(e) => {
+                  setPickMethod(e.target.value);
+                  Result(null);
+                }}>
+                  <option value="published">Published draft-capital proxy</option>
+                  <option value="heuristic">Heuristic rookie slot curve</option>
+                </select>
+              </label>
               <label>
                 <input
                   type="checkbox"
@@ -1640,6 +1662,245 @@ function Settings() {
     </>
   );
 }
+type Odds = { probability: number; sampling_interval: [number, number] | null };
+type SeasonTeam = {
+  team_id: number; name: string; expected_wins: number;
+  playoffs: Odds | null; championship: Odds | null;
+  record_distribution: { wins: number; losses: number; ties: number; probability: number }[];
+  seed_distribution: number[]; vacant_slot_weeks: number; unknown_availability_starter_weeks: number;
+};
+type StrategyReport = Report & {
+  classification: string; confidence: string; reasons: string[]; direction: string;
+  projected_weekly_volatility: number | null; risk_sample: number;
+};
+type Outlook = {
+  profile: Profile;
+  simulation: {
+    teams: SeasonTeam[]; trial_count: number; seed: number; as_of: string;
+    completed_weeks: number[]; remaining_weeks: number[];
+    playoff_limitation: string | null; playoff_source: string | null; assumptions: string[];
+  };
+  strategy: { teams: StrategyReport[] };
+  provenance: { published_at: string; model_cutoff: number; input_seconds: number };
+  weekly_coverage: number; request_seconds: number;
+};
+type RiskResult = {
+  week: number; injury_status: string; availability_assumption: number | null;
+  risk: {
+    expected: number; median: number | null; interval_80: [number, number] | null;
+    volatility: number; volatility_source: string; interval_method: string; model: string;
+    recorded_games: number; segment: string; calibration_sample: number;
+    baseline_validation: { sample_size: number; coverage: number | null; mae: number | null };
+  } | null;
+};
+type PairedChange<T> = { before: T; after: T; delta: number; paired_sampling_se: number };
+type Suggestion = Trade & {
+  legs: { identity: string; name: string; trade_value: number; weekly_risk?: {
+    expected: number; volatility: number; interval_80: [number, number] | null;
+    injury_status: string; availability_assumption: number;
+  } }[][];
+  weekly_points_change: number[]; dynasty_value_change: number[]; strategy_fit: number[];
+  paired_outcomes: { playoffs: PairedChange<Odds> | null; championship: PairedChange<Odds> | null;
+    expected_wins: PairedChange<number> }[];
+  trial_count: number; seed: number;
+};
+
+const percent = (n: number | null | undefined) => n == null ? "Unavailable" : fmt(100*n) + "%";
+function OddsCell({ odds }: { odds: Odds | null }) {
+  if (!odds) return <>Unavailable</>;
+  return <>{percent(odds.probability)} {odds.sampling_interval && <small>
+    ({odds.sampling_interval.map(percent).join(" to ")})
+  </small>}</>;
+}
+function PlayerRisk({ id }: { id: string }) {
+  const data = useData<RiskResult>("/assets/" + id + "/risk");
+  const d = data.data;
+  const risk = d?.risk;
+  return <Panel title="Weekly projection and risk">
+    {!d ? <State {...data} /> : !risk ? <p>No weekly scoring evidence is available.</p> : <>
+      <p>Week {d.week}. Injury report {d.injury_status}. Modeled availability {percent(d.availability_assumption)}.</p>
+      <Table heads={["Expected", "Median", "80% interval", "Volatility"]}>
+        <tr><td>{fmt(risk.expected)}</td><td>{fmt(risk.median)}</td>
+          <td>{risk.interval_80?.map(n => fmt(n)).join(" to ") || "Unavailable"}</td>
+          <td>{fmt(risk.volatility)}</td></tr>
+      </Table>
+      <p>{risk.interval_method}. Volatility source is {risk.volatility_source}.</p>
+      <p>{risk.recorded_games} observed games. {risk.calibration_sample} {risk.segment} calibration errors.
+        {" "}Held-out baseline MAE {fmt(risk.baseline_validation.mae)} and coverage {percent(risk.baseline_validation.coverage)}
+        {" "}across {risk.baseline_validation.sample_size} forecasts.</p>
+      <details><summary>Projection model</summary><p>{risk.model}</p></details>
+    </>}
+  </Panel>;
+}
+function TradeSuggestions({ leagueId, rosterA, rosterB, bracket, seed, fairness }: {
+  leagueId: string; rosterA: number; rosterB: number; bracket: string; seed: string; fairness: number;
+}) {
+  const params = new URLSearchParams({ roster_a: String(rosterA), roster_b: String(rosterB),
+    bracket, seed, fairness: String(fairness/100) });
+  const path = rosterA && rosterB && rosterA !== rosterB ? "/leagues/" + leagueId + "/trade-recommendations?" + params : null;
+  const [requested, setRequested] = useState<string | null>(null);
+  const data = useData<{ result: { items: Suggestion[]; evaluated: number; reason?: string } }>(
+    path === requested ? path : null,
+  );
+  const result = data.data?.result;
+  return <Panel title="Trade recommendations">
+    <button type="button" disabled={!path} onClick={() => {
+      if (requested === path) data.retry();
+      else setRequested(path);
+    }}>Find trade suggestions</button>
+    {!path && <p>Select two different teams.</p>}
+    {path && requested === path && (!result ? <State {...data} /> : !result.items.length ? <p>{result.reason}</p> : <>
+      <p>{result.items.length} suggestions from {result.evaluated} eligible packages. Each comparison uses paired simulated
+        draws. Draft picks use heuristic prices. Review both rosters before making a trade.</p>
+      {result.items.map((item) => <details key={item.legs.flat().map(leg => leg.identity).join("|")}>
+        <summary>{item.legs[0].map(leg => leg.name).join(" + ")} for {item.legs[1].map(leg => leg.name).join(" + ")}</summary>
+        <p>Value imbalance {percent(item.imbalance)} across a {percent(fairness/100)} tolerance.
+          {" "}{item.trial_count} paired trials using seed {item.seed}.</p>
+        <Table heads={["Team", "Sends", "Weekly points change", "Dynasty value change", "Strategy fit",
+          "Wins change", "Playoff change", "Championship change"]}>
+          {item.teams?.map((team, i) => {
+            const outcome = item.paired_outcomes[i];
+            const chance = (change: PairedChange<Odds> | null) => change
+              ? percent(change.before.probability) + " to " + percent(change.after.probability) +
+                " (" + fmt(100*change.delta) + " pp, SE " + fmt(100*change.paired_sampling_se) + " pp)" : "Unavailable";
+            return <tr key={team.before.team_id}>
+              <th scope="row">{team.before.name}</th><td>{item.legs[i].map(leg => leg.name).join(", ")}</td>
+              <td>{fmt(item.weekly_points_change[i])}</td><td>{fmt(item.dynasty_value_change[i])}</td>
+              <td>{fmt(item.strategy_fit[i])}</td><td>{fmt(outcome.expected_wins.before, 2)} to{" "}
+                {fmt(outcome.expected_wins.after, 2)} (SE {fmt(outcome.expected_wins.paired_sampling_se, 2)})</td>
+              <td>{chance(outcome.playoffs)}</td><td>{chance(outcome.championship)}</td>
+            </tr>;
+          })}
+        </Table>
+        {item.teams?.map((team, i) => <p key={team.before.team_id}>
+          {team.before.name} projected remaining-season starters {fmt(team.before.horizons[0].points)} to{" "}
+          {fmt(team.after.horizons[0].points)} points. Sends {fmt(i === 0 ? item.side_a_value : item.side_b_value)} in trade value.
+        </p>)}
+        <ul>{item.legs.flat().map(leg => leg.weekly_risk && <li key={leg.identity}>
+          {leg.name} weekly projection {fmt(leg.weekly_risk.expected)}. Availability {percent(leg.weekly_risk.availability_assumption)}
+          {" "}({leg.weekly_risk.injury_status} report). Volatility {fmt(leg.weekly_risk.volatility)}.
+          {" "}Lower 80% interval endpoint {fmt(leg.weekly_risk.interval_80?.[0])}.
+        </li>)}</ul>
+      </details>)}
+    </>)}
+  </Panel>;
+}
+function SeasonOutlook() {
+  const [params] = useSearchParams();
+  const profile = useData<{ profile: Profile }>("/profile");
+  const [league, setLeague] = useState(params.get("league") || "");
+  const [trials, setTrials] = useState("5000");
+  const [seed, setSeed] = useState("42");
+  const [bracket, setBracket] = useState("unconfirmed");
+  const [selection, setSelection] = useState<{ league: string; seed: string; bracket: string; path: string } | null>(null);
+  const [order, setOrder] = useState<"expected_wins" | "playoffs" | "championship">("expected_wins");
+  const [team, setTeam] = useState(0);
+  const [opponent, setOpponent] = useState(0);
+  const [fairness, setFairness] = useState(10);
+  const data = useData<Outlook>(selection?.path || null);
+  const d = data.data;
+  const currentLeague = league || profile.data?.profile.league_id || "";
+  const reports = d?.strategy.teams || [];
+  const report = reports.find(row => row.team_id === team) || reports[0];
+  const selectedOdds = d?.simulation.teams.find(row => row.team_id === report?.team_id);
+  const teams = [...(d?.simulation.teams || [])].sort((a, b) => order === "expected_wins"
+    ? b.expected_wins-a.expected_wins : (b[order]?.probability ?? -1)-(a[order]?.probability ?? -1));
+
+  return <>
+    <Heading title="Season outlook" sub="Simulate a league schedule, compare team strategies and explore roster trades." />
+    <Panel title="Simulation settings">
+      <form className="filters" onSubmit={(event) => {
+        event.preventDefault();
+        const path = "/leagues/" + currentLeague + "/season-outlook?" + new URLSearchParams({ trials, seed, bracket });
+        if (selection?.path === path) data.retry();
+        else {
+          setTeam(0);
+          setOpponent(0);
+          setSelection({ league: currentLeague, seed, bracket, path });
+        }
+      }}>
+        <label>Sleeper league ID<input required pattern="[0-9]{1,25}" value={currentLeague}
+          onChange={e => setLeague(e.target.value)} /></label>
+        <label>Trials<input type="number" min="100" max="5000" required value={trials}
+          onChange={e => setTrials(e.target.value)} /></label>
+        <label>Seed<input type="number" min="0" max="4294967295" required value={seed}
+          onChange={e => setSeed(e.target.value)} /></label>
+        <label>Playoff bracket<select value={bracket} onChange={e => setBracket(e.target.value)}>
+          <option value="unconfirmed">Rules unconfirmed</option><option value="fixed">Confirm fixed bracket</option>
+          <option value="reseed">Confirm reseeding</option>
+        </select></label>
+        <button className="primary" type="submit">Run simulation</button>
+      </form>
+      <p>Confirm the bracket only for one-week playoffs using standard Sleeper seeding, byes and higher-seed tiebreaks.</p>
+    </Panel>
+    {!d && selection && <State {...data} />}
+    {d && selection && <>
+      <Panel title="Standings and probabilities">
+        <p>League {selection.league}. {d.simulation.trial_count.toLocaleString()} trials, seed {d.simulation.seed}.
+          {" "}Completed weeks {d.simulation.completed_weeks.join(", ") || "none"}.
+          {" "}Remaining weeks {d.simulation.remaining_weeks.join(", ") || "none"}.</p>
+        <p>As of {new Date(d.simulation.as_of).toLocaleString()}. Publication cutoff week {d.provenance.model_cutoff}.
+          {" "}Weekly coverage {d.weekly_coverage} assets. Request {fmt(d.request_seconds, 2)} seconds.</p>
+        {d.simulation.playoff_limitation ? <p className="notice">{d.simulation.playoff_limitation}</p> :
+          <p>Playoff source is {d.simulation.playoff_source}. Parentheses show 95% simulation sampling intervals.</p>}
+        <label>Sort teams<select value={order} onChange={e => setOrder(e.target.value as typeof order)}>
+          <option value="expected_wins">Expected wins</option><option value="playoffs">Playoff chance</option>
+          <option value="championship">Championship chance</option>
+        </select></label>
+        {teams.every(row => row.playoffs) && <Chart unit="Playoff chance (%)"
+          data={teams.map(row => ({label: row.name, value: 100*(row.playoffs?.probability ?? 0)}))} />}
+        <Table heads={["Team", "Expected wins", "Playoffs", "Championship", "Vacant slots", "Unknown starter availability"]}>
+          {teams.map(row => <tr key={row.team_id}><th scope="row">{row.name}</th><td>{fmt(row.expected_wins, 2)}</td>
+            <td><OddsCell odds={row.playoffs} /></td><td><OddsCell odds={row.championship} /></td>
+            <td>{row.vacant_slot_weeks}</td><td>{row.unknown_availability_starter_weeks}</td></tr>)}
+        </Table>
+        <details><summary>Simulation assumptions</summary><ul>{d.simulation.assumptions.map(s => <li key={s}>{s}</li>)}</ul></details>
+      </Panel>
+      <Panel title="Team strategy">
+        <Table heads={["Team", "Classification", "Current production", "Future production", "Draft capital", "Coverage"]}>
+          {reports.map(row => <tr key={row.team_id}><th scope="row">{row.name}</th><td>{row.classification}</td>
+            <td>{fmt(row.horizons[0].points)}</td><td>{fmt(row.horizons[1].points)}</td>
+            <td>{fmt(row.draft_value)}</td><td>{row.confidence}</td></tr>)}
+        </Table>
+        <div className="filters">
+          <label>Team<select value={report?.team_id || 0} onChange={e => {
+            setTeam(Number(e.target.value));
+            if (Number(e.target.value) === opponent) setOpponent(0);
+          }}>
+            {reports.map(row => <option key={row.team_id} value={row.team_id}>{row.name}</option>)}
+          </select></label>
+          <label>Trade partner<select value={opponent} onChange={e => setOpponent(Number(e.target.value))}>
+            <option value={0}>Choose a team</option>
+            {reports.filter(row => row.team_id !== report?.team_id).map(row =>
+              <option key={row.team_id} value={row.team_id}>{row.name}</option>)}
+          </select></label>
+          <label>Fairness tolerance (%)<input type="number" min="0" max="50" value={fairness}
+            onChange={e => setFairness(Number(e.target.value))} /></label>
+        </div>
+        {report && <>
+          <p>{report.direction}</p><ul>{report.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
+          <p>Average weekly volatility {fmt(report.projected_weekly_volatility)} across {report.risk_sample} active assets.</p>
+          <Table heads={["Position", "Active", "Required", "Points over replacement", "Depth"]}>
+            {report.depth.map(depth => <tr key={depth.position}><th scope="row">{depth.position}</th>
+              <td>{depth.active}</td><td>{depth.required}</td><td>{fmt(depth.replacement_gaps[0])}</td>
+              <td>{depth.need ? "Need" : depth.replacement_gaps[0] != null && depth.replacement_gaps[0] > 0 ? "Strength" : "Review"}</td>
+            </tr>)}
+          </Table>
+        </>}
+        {selectedOdds && <details><summary>Final record and seed distributions</summary>
+          <Table heads={["Record", "Probability"]}>{selectedOdds.record_distribution.map(row =>
+            <tr key={row.wins + "-" + row.losses + "-" + row.ties}><th scope="row">{row.wins}-{row.losses}-{row.ties}</th>
+              <td>{percent(row.probability)}</td></tr>)}</Table>
+          <Table heads={["Seed", "Probability"]}>{selectedOdds.seed_distribution.map((p, i) =>
+            <tr key={i}><th scope="row">{i+1}</th><td>{percent(p)}</td></tr>)}</Table>
+        </details>}
+      </Panel>
+      <TradeSuggestions leagueId={selection.league} rosterA={report?.team_id || 0} rosterB={opponent}
+        bracket={selection.bracket} seed={selection.seed} fairness={fairness} />
+    </>}
+  </>;
+}
+
 function App() {
   const d = useData<{ profile: Profile }>("/profile");
   const p = d.data?.profile;
@@ -1690,6 +1951,7 @@ function App() {
             <Route path="/picks" element={<Picks />} />
             <Route path="/league" element={<LeaguePage />} />
             <Route path="/trade" element={<TradePage />} />
+            <Route path="/outlook" element={<SeasonOutlook />} />
             <Route path="/settings" element={<Settings />} />
             <Route
               path="*"

@@ -50,9 +50,9 @@ def owned_picks(teams, rounds, season, trades, drafts, picks, pricing=True):
     for draft in drafts:
         year=int(draft.get("season") or 0)
         slots=draft.get("slot_to_roster_id") or {}
-        if (year>season and draft.get("type")=="linear" and draft.get("status")=="complete"
-                and (draft.get("settings") or {}).get("player_type")==1):
-            # Completed drafts are already exercised and cannot be owned as picks.
+        if (year>season and (draft.get("settings") or {}).get("player_type")==1
+                and (draft.get("status")=="complete" or draft.get("type")!="linear")):
+            # Exercised selections and unsupported draft formats cannot be valued as owned linear picks.
             orders[year]={}
         elif (year>season and draft.get("type")=="linear" and draft.get("status")=="drafting"
                 and (draft.get("settings") or {}).get("player_type")==1
@@ -69,7 +69,7 @@ def owned_picks(teams, rounds, season, trades, drafts, picks, pricing=True):
         if (year,rnd,original) in unresolved:
             continue
         result[owner].append({"id":f"{year}-{rnd}-{original}","year":year,"round":rnd,
-            "original_roster_id":original,"slot":slot or None,"valuation_id":value["id"] if value else None,
+            "original_roster_id":original,"current_roster_id":owner,"slot":slot or None,"valuation_id":value["id"] if value else None,
             "trade_value":value["trade_value"] if value else None})
     return result,len(unresolved)
 
@@ -112,7 +112,11 @@ def league_data(source, warehouse, league_id, snapshot):
                 mapping="priced" if item and item["trade_eligible"] else "unpriced" if canonical else "unmapped",
                 position=item["position"] if item else None,
                 trade_value=item["trade_value"] if item and item["trade_eligible"] and not mismatch else None))
-        teams.append(dict(id=rid,name=users.get(roster.get("owner_id")) or f"Roster {rid}",members=members,picks=picks[rid]))
+        standing = roster.get("settings") or {}
+        record = {field: standing[field] for field in ("wins", "losses", "ties")
+                  if isinstance(standing.get(field), int)}
+        teams.append(dict(id=rid,name=users.get(roster.get("owner_id")) or f"Roster {rid}",members=members,picks=picks[rid],
+                          sleeper_record=record if len(record)==3 else None, division=standing.get("division")))
     return {"id":league_id,"name":league.get("name") or "Sleeper league","season":int(league["season"]),
             "compatible":not mismatch,"differences":mismatch,"teams":teams,"unknown_pick_ownership":unknown_owners,
             "drafts":[{"year":d.get("season"),"status":d.get("status"),"type":d.get("type")} for d in drafts]}

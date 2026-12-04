@@ -118,7 +118,7 @@ def test_retry_and_credential_isolation(client):
         request(source,"fixture")
     assert "private" not in str(caught.value)
     root=Path("frontend")
-    assert "SUPABASE_SERVICE_ROLE_KEY" not in "".join(p.read_text() for p in (root/"src").glob("*.tsx"))
+    assert "SUPABASE_SERVICE_ROLE_KEY" not in "".join(p.read_text(encoding="utf-8") for p in (root/"src").glob("*.tsx"))
     assert "SUPABASE_SERVICE_ROLE_KEY" not in client.get("/api/profile").text
 
 

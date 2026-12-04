@@ -20,10 +20,12 @@ test("fixture season outlook, strategy and paired trades at desktop and mobile w
   await expect(page.getByText("eligible packages", { exact: false })).toBeVisible();
   await page.locator("details").filter({ hasText: /for Fixture|for 202/ }).first().locator("summary").click();
   await expect(page.getByRole("columnheader", { name: "Weekly points change" })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "test-results/screenshots/phase5-outlook-desktop.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("heading", { name: "Team strategy" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "test-results/screenshots/phase5-outlook-mobile.png", fullPage: true });
   await page.getByLabel("Playoff bracket").selectOption("unconfirmed");
   await page.getByRole("button", { name: "Run simulation" }).click();

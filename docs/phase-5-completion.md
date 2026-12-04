@@ -117,7 +117,8 @@ coverage, reasons and weekly volatility. These are strategy heuristics.
 Search considers up to ten priced active players and five verified picks per
 roster. Results use one or two legs per side, capped total package search,
 canonical identities, roster capacity, non-worsening next-week slot coverage,
-and the requested relative dynasty value tolerance. Both directions use the
+and the requested relative dynasty value tolerance. Packages that exchange
+equivalent picks from the same draft tier are skipped. Both directions use the
 trade evaluator's additive value scale. First-pass fit favors immediate
 weekly points for contenders and picks for rebuilders. Ranking combines both
 sides' fit, the weaker side's fit and a fairness penalty. It evaluates up to
@@ -205,6 +206,8 @@ PostgreSQL 16.4 container and passed. Baseline Python verification reported
 passes and eight subtests. Frontend lint, typecheck, and build passed.
 Playwright reported five passing fixture tests and one opt-in live test
 skipped in the fixture run. The opt-in live browser test passed separately.
+The existing read-only live application regression script and local Docker
+image health and frontend smoke checks passed.
 
 Sleeper documents the [public matchup and bracket API](https://docs.sleeper.com/)
 and the [default playoff seeding and tiebreakers](https://support.sleeper.com/en/articles/2203518-how-do-playoff-teams-get-determined).

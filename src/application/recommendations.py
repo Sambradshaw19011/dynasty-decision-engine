@@ -71,15 +71,20 @@ def recommend(league, snapshot, context, a_id, b_id, fairness, trials, seed, bra
     candidates = []
     profile = snapshot["profile"]
     anchor = profile["anchor"]
+    pick_classes = {pick["id"]: (pick["year"], pick["round"], pick["slot"])
+                    for team in (a, b) for pick in team["picks"]}
     right_packages = packages(b, snapshot, profiles)
     active_a, active_b = active(a), active(b)
     for left, lv, lp in packages(a, snapshot, profiles):
+        left_picks = {pick_classes[key] for kind, key, _ in left if kind == "pick"}
         for right, rv, rp in right_packages:
             if max(lv, rv) <= 0 or abs(lv-rv)/max(lv, rv) > fairness:
                 continue
             if active_a-lp+rp > cap or active_b-rp+lp > cap:
                 continue
             if {(kind, key) for kind, key, _ in left} & {(kind, key) for kind, key, _ in right}:
+                continue
+            if left_picks.intersection(pick_classes[key] for kind, key, _ in right if kind == "pick"):
                 continue
             after_a, after_b = exchange(a, left, right, b), exchange(b, right, left, a)
             next_a, next_b = expected(after_a), expected(after_b)

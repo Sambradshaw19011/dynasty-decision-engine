@@ -21,7 +21,7 @@ def fixture_snapshot():
                           team_id=aid if pos=="D/ST" else None,name=f"Fixture {pos} {i+1:02}",team="BUF" if pos=="D/ST" else "KC",
                           birth_date="2001-09-01",position=pos,overall_rank=i+1,position_rank=i//6+1,
                           value=100-i,trade_value=100-i,trade_eligible=True,
-                          projections=[dict(horizon=h,target_season_id=2026+h,projected_points=100-i-h,
+                          projections=[dict(horizon=h,target_season_id=2026+h,projected_points=100-i-h+(8 if i==0 else 0),
                                             replacement_points=50,model_version="fixture-only") for h in range(4)])
     picks={}
     for year in range(2027,2030):

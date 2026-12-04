@@ -132,8 +132,6 @@ def test_risk_is_chronological_and_preserves_negative_scores():
 
 def test_strategy_contrasting_teams_and_missing_coverage(loaded):
     league, snapshot, context = loaded
-    for forecast in snapshot["assets"][IDS[0]]["projections"]:
-        forecast["projected_points"] += 20
     sim = simulate(league, context, 100, 12, "unconfirmed")
     rows = strategy(league, snapshot, sim, context["profiles"], contender=.60, rebuild=.40)["teams"]
     assert {row["classification"] for row in rows} == {"rebuilder","contender"}
@@ -174,6 +172,9 @@ def test_recommendations_use_owned_multi_asset_packages_and_paired_draws(loaded)
     assert [item["score"] for item in first["items"]] == sorted((item["score"] for item in first["items"]), reverse=True)
     for row in first["items"]:
         assert row["imbalance"] <= .25
+        pick_tiers = [{tuple(leg["identity"].split("-")[:2]) for leg in side if leg["kind"] == "pick"}
+                      for side in row["legs"]]
+        assert not pick_tiers[0].intersection(pick_tiers[1])
         for team, side, effects in zip(old["teams"], row["legs"], row["paired_outcomes"]):
             owned = {m["asset_id"] for m in team["members"]} | {p["id"] for p in team["picks"]}
             assert all(leg["identity"] in owned for leg in side)

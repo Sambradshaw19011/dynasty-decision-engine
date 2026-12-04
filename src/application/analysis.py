@@ -140,7 +140,8 @@ def evaluate_trade(request,snapshot,league=None):
                     generic_picks[group]=not row["slot"]
                 item={"kind":"pick","identity":leg.id,"name":f"{row['draft_year']} R{row['round_number']} "+
                       (str(row["slot"]).zfill(2) if row["slot"] else row["estimate"]),
-                      "raw_value":row["raw_value"],"trade_value":row["trade_value"],"pick":owned}
+                      "raw_value":row["raw_value"],"trade_value":row["trade_value"],"pick":owned,
+                      "valuation_method":row["method"],"slot_value_range":row.get("value_range")}
             key=(item["kind"],item["identity"])
             if key in keys:
                 raise DataError("An asset or pick is listed more than once",422,"duplicate_leg")

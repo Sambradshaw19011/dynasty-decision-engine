@@ -1,0 +1,12 @@
+*
+!requirements-app.txt
+!src/
+!src/**
+!frontend/
+!frontend/**
+frontend/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+**/.env*
+**/__pycache__

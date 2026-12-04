@@ -1,0 +1,92 @@
+name: Phase 4 application
+on:
+  pull_request:
+    paths:
+      - 'src/application/**'
+      - 'frontend/**'
+      - 'tests/*application*.py'
+      - 'requirements-app.txt'
+      - '.github/workflows/phase4-application.yml'
+      - 'Dockerfile'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phase4-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  application:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        ports: [5432:5432]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+            frontend
+            database
+            scripts
+            sql
+            config
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: pip install -c requirements-phase3.txt -r requirements.txt -r requirements-app.txt pyarrow xgboost lightgbm catboost
+      - run: python -m pytest -q
+      - name: Check disposable PostgreSQL publication contracts
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f tests/sql/phase4_draft_fixture.sql -f database/migrations/009_phase4_draft_pick_valuation.sql -f database/migrations/010_phase4_draft_pick_invariants.sql -f tests/sql/phase4_draft_publication.sql
+      - name: Lint, typecheck and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run build
+          if grep -r -E 'SUPABASE_SERVICE_ROLE_KEY|service_role' dist; then exit 1; fi
+          npx playwright install --with-deps chromium
+      - name: Browser fixture smoke
+        working-directory: frontend
+        run: npm run test:e2e
+      - name: Authorized production API smoke
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: PYTHONPATH=. python tests/live_application.py
+      - name: Production browser smoke
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_LIVE: '1'
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run test:e2e
+      - name: Build and exercise a private deployment image
+        run: |
+          docker build -t dynasty-app-ci .
+          docker run --rm dynasty-app-ci python -c 'from fastapi.testclient import TestClient; from src.application.api import app; c=TestClient(app); assert c.get("/api/health").json()=={"status":"ok"}; assert c.get("/").status_code==200'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: production-browser-screenshots
+          path: frontend/test-results/screenshots/
+          if-no-files-found: ignore

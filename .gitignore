@@ -54,3 +54,8 @@ logs/*
 .spark/
 metastore_db/
 derby.log
+
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/

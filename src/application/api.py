@@ -1,0 +1,284 @@
+"""FastAPI routes for the read-only Dynasty Decision Engine application."""
+import os
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Literal
+from uuid import UUID
+
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, HTTPException, Path as RoutePath, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, model_validator
+
+from .analysis import analyze_league, evaluate_trade
+from .data import DataError, Sleeper, Warehouse, position, team_code
+from .league import import_leagues, league_data
+
+LeagueID = Annotated[str, RoutePath(pattern=r"^[0-9]{1,25}$")]
+Offset = Annotated[int, Query(ge=0,le=5000)]
+Limit = Annotated[int, Query(ge=1,le=100)]
+Season = Annotated[int, Query(ge=2005,le=2100)]
+LeagueQuery = Annotated[str|None, Query(pattern=r"^[0-9]{1,25}$")]
+
+
+class ImportRequest(BaseModel):
+    username: str|None = Field(default=None,pattern=r"^[A-Za-z0-9_-]{1,32}$")
+    league_id: str|None = Field(default=None,pattern=r"^[0-9]{1,25}$")
+    season: int|None = Field(default=None,ge=2005,le=2100)
+
+    @model_validator(mode="after")
+    def one_selector(self):
+        if bool(self.username)==bool(self.league_id):
+            raise ValueError("Provide a username or a league ID")
+        return self
+
+
+class Leg(BaseModel):
+    kind: Literal["asset","pick"]
+    id: str = Field(pattern=r"^[A-Za-z0-9-]{1,64}$")
+    scenario: Literal["round","early","mid","late"]|None = None
+
+
+class TradeRequest(BaseModel):
+    player_run_id: UUID
+    scoring_settings_id: UUID
+    pick_run_id: UUID|None=None
+    side_a: list[Leg] = Field(min_length=1,max_length=12)
+    side_b: list[Leg] = Field(min_length=1,max_length=12)
+    fairness_band: float = Field(default=.1,ge=0,le=.5,allow_inf_nan=False)
+    league_id: str|None = Field(default=None,pattern=r"^[0-9]{1,25}$")
+    roster_a: int|None = Field(default=None,ge=1,le=100)
+    roster_b: int|None = Field(default=None,ge=1,le=100)
+
+    @model_validator(mode="after")
+    def compatible_selectors(self):
+        selected = (self.league_id,self.roster_a,self.roster_b)
+        if any(selected) and not all(selected):
+            raise ValueError("Roster trades require a league and two rosters")
+        return self
+
+
+@lru_cache
+def warehouse():
+    return Warehouse()
+
+
+@lru_cache
+def sleeper():
+    return Sleeper()
+
+
+class BodyLimit:
+    def __init__(self, app):
+        self.app=app
+
+    async def __call__(self,scope,receive,send):
+        if scope["type"]!="http" or scope["method"]!="POST":
+            await self.app(scope,receive,send)
+            return
+        messages=[]
+        size=0
+        while True:
+            message=await receive()
+            if message["type"]=="http.disconnect":
+                return
+            size+=len(message.get("body",b""))
+            if size>32768:
+                await JSONResponse({"error":{"code":"request_limit","detail":"Request exceeds 32 KiB"}},413)(scope,receive,send)
+                return
+            messages.append(message)
+            if not message.get("more_body"):
+                break
+        async def replay():
+            return messages.pop(0) if messages else await receive()
+        await self.app(scope,replay,send)
+
+
+load_dotenv()
+app=FastAPI(title="Dynasty Decision Engine",version="4.7")
+app.add_middleware(BodyLimit)
+origins=[origin.strip() for origin in os.getenv("APP_ALLOWED_ORIGINS","").split(",") if origin.strip()]
+if any(not origin.startswith(("https://","http://")) or "*" in origin for origin in origins):
+    raise RuntimeError("APP_ALLOWED_ORIGINS must list explicit HTTP origins")
+if origins:
+    app.add_middleware(CORSMiddleware,allow_origins=origins,allow_methods=["GET","POST"],allow_headers=["Content-Type"])
+
+
+@app.middleware("http")
+async def headers(request,call_next):
+    response=await call_next(request)
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["Referrer-Policy"]="no-referrer"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"]="no-store"
+    return response
+
+
+@app.exception_handler(DataError)
+def handle_data_error(_,exc):
+    return JSONResponse({"error":{"code":exc.code,"detail":exc.detail}},exc.status)
+
+
+@app.exception_handler(RequestValidationError)
+def handle_validation(_,exc):
+    return JSONResponse({"error":{"code":"invalid_request","detail":"Check the request fields",
+        "fields":[{"location":e["loc"],"message":e["msg"]} for e in exc.errors()]}},422)
+
+
+def envelope(snapshot,**data):
+    return dict(profile=snapshot["profile"],**data)
+
+
+def paginate(items,offset,limit):
+    return {"items":items[offset:offset+limit],"total":len(items),"offset":offset,"limit":limit}
+
+
+def find_asset(snapshot,asset_id):
+    row=snapshot["assets"].get(str(asset_id))
+    if not row:
+        raise DataError("Asset was not found in the current publication",404,"asset_not_found")
+    return row
+
+
+@app.get("/api/health")
+def health():
+    return {"status":"ok"}
+
+
+@app.get("/api/ready")
+def ready(db=Depends(warehouse)):
+    snapshot=db.snapshot()
+    return {"status":"ready","pick_status":snapshot["profile"]["pick_status"]}
+
+
+@app.get("/api/profile")
+def profile(db=Depends(warehouse)):
+    snapshot=db.snapshot()
+    return envelope(snapshot,counts={"assets":len(snapshot["assets"]),"picks":len(snapshot["picks"])})
+
+
+@app.get("/api/assets")
+@app.get("/api/rankings")
+@app.get("/api/valuations")
+def assets(search:Annotated[str,Query(max_length=80)]="", pos:Annotated[str|None,Query(max_length=5)]=None,
+           team:Annotated[str|None,Query(max_length=5)]=None, eligible:bool|None=None,offset:Offset=0,limit:Limit=25,
+           sort:Literal["rank","name","value","position","h0","h1","h2","h3"]="rank",
+           descending:bool=False, db=Depends(warehouse)):
+    snapshot=db.snapshot()
+    query=search.casefold().strip()
+    rows=[row for row in snapshot["assets"].values()
+          if (not query or query in row["name"].casefold() or query==row["team"].casefold())
+          and (not pos or row["position"]==position(pos.upper()))
+          and (not team or row["team"]==team_code(team))
+          and (eligible is None or row["trade_eligible"]==eligible)]
+    def key(row):
+        if sort.startswith("h"):
+            return row["projections"][int(sort[1])]["projected_points"]
+        return {"rank":row["overall_rank"],"name":row["name"].casefold(),"value":row["trade_value"],
+                "position":row["position"]}[sort]
+    rows.sort(key=lambda r:r["asset_id"])
+    priced=sorted([r for r in rows if key(r) is not None],key=key,reverse=descending)
+    priced.extend(r for r in rows if key(r) is None)
+    return envelope(snapshot,**paginate(priced,offset,limit))
+
+
+@app.get("/api/assets/{asset_id}")
+def asset(asset_id:UUID,db=Depends(warehouse)):
+    snapshot=db.snapshot()
+    return envelope(snapshot,asset=find_asset(snapshot,asset_id))
+
+
+@app.get("/api/assets/{asset_id}/projections")
+def projections(asset_id:UUID,db=Depends(warehouse)):
+    snapshot=db.snapshot()
+    return envelope(snapshot,items=find_asset(snapshot,asset_id)["projections"])
+
+
+@app.get("/api/assets/{asset_id}/history")
+def history(asset_id:UUID,season:Season|None=None,db=Depends(warehouse)):
+    snapshot=db.snapshot()
+    row=find_asset(snapshot,asset_id)
+    asof=snapshot["profile"]
+    season=season or asof["season_id"]
+    if season>asof["season_id"]:
+        raise DataError("No historical games for a future season",422,"invalid_season")
+    weekly=db.history(row,asof["scoring_settings_id"],season)
+    if season==asof["season_id"]:
+        weekly=[game for game in weekly if game["week"]<=asof["cutoff_week"]]
+    return envelope(snapshot,items=weekly,season=season,status="observed" if weekly else "unavailable",
+                    total_points=sum(float(g["calculated_points"]) for g in weekly) if weekly else None)
+
+
+@app.get("/api/draft-picks")
+def draft_picks(year:Season|None=None,round:Annotated[int|None,Query(ge=1,le=8)]=None,
+                slot:Annotated[int|None,Query(ge=0,le=32)]=None, estimate:Literal["exact","round","early","mid","late"]|None=None,
+                offset:Offset=0,limit:Limit=100,db=Depends(warehouse)):
+    snapshot=db.snapshot()
+    result=[r for r in snapshot["picks"].values() if (year is None or r["draft_year"]==year)
+            and (round is None or r["round_number"]==round) and (slot is None or r["slot"]==slot)
+            and (estimate is None or r["estimate"]==estimate)]
+    return envelope(snapshot,status=snapshot["profile"]["pick_status"],
+        years=sorted({r["draft_year"] for r in snapshot["picks"].values()}),
+        rounds=sorted({r["round_number"] for r in snapshot["picks"].values()}),
+        limitation="Provisional NFL draft-capital proxy. Unknown slots use a uniform distribution over their range.",
+        **paginate(result,offset,limit))
+
+
+@app.post("/api/leagues/import")
+def import_league(body:ImportRequest,db=Depends(warehouse),source=Depends(sleeper)):
+    snapshot=db.snapshot()
+    return envelope(snapshot,items=import_leagues(source,body.username,body.league_id,body.season or snapshot["profile"]["season_id"]))
+
+
+@app.get("/api/leagues/{league_id}")
+@app.get("/api/leagues/{league_id}/rosters")
+@app.get("/api/leagues/{league_id}/draft-picks")
+def league(league_id:LeagueID,db=Depends(warehouse),source=Depends(sleeper)):
+    snapshot=db.snapshot()
+    return envelope(snapshot,league=league_data(source,db,league_id,snapshot))
+
+
+@app.get("/api/leagues/{league_id}/analysis")
+def league_analysis(league_id:LeagueID,db=Depends(warehouse),source=Depends(sleeper)):
+    snapshot=db.snapshot()
+    league=league_data(source,db,league_id,snapshot)
+    return envelope(snapshot,league=league,analysis=analyze_league(league,snapshot))
+
+
+@app.get("/api/rosters/{roster_id}/analysis")
+def roster_analysis(roster_id:Annotated[int,RoutePath(ge=1,le=100)],league_id:LeagueQuery=None,
+                    db=Depends(warehouse),source=Depends(sleeper)):
+    snapshot=db.snapshot()
+    league=league_data(source,db,league_id or snapshot["profile"]["league_id"],snapshot)
+    reports=analyze_league(league,snapshot)
+    if reports["status"]!="ready":
+        return envelope(snapshot,analysis=reports)
+    report=next((row for row in reports["teams"] if row["team_id"]==roster_id),None)
+    if report is None:
+        raise DataError("Roster not found in the selected league",404,"roster_not_found")
+    return envelope(snapshot,analysis=report)
+
+
+@app.post("/api/trades/evaluate")
+def trade(body:TradeRequest,db=Depends(warehouse),source=Depends(sleeper)):
+    snapshot=db.snapshot()
+    body=body.model_copy(update={key:str(getattr(body,key)) if getattr(body,key) else None
+                               for key in ("player_run_id","scoring_settings_id","pick_run_id")})
+    league=league_data(source,db,body.league_id,snapshot) if body.league_id else None
+    db.assert_current(snapshot,any(leg.kind=="pick" for leg in [*body.side_a,*body.side_b]))
+    return envelope(snapshot,result=evaluate_trade(body,snapshot,league))
+
+
+DIST = Path(__file__).resolve().parents[2]/"frontend"/"dist"
+if (DIST/"assets").is_dir():
+    app.mount("/assets",StaticFiles(directory=DIST/"assets"),name="app-assets")
+
+
+@app.get("/{path:path}",include_in_schema=False)
+def application(path:str):
+    if path=="api" or path.startswith("api/") or not (DIST/"index.html").is_file():
+        raise HTTPException(404,"Page not found")
+    return FileResponse(DIST/"index.html")

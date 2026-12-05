@@ -98,7 +98,7 @@ type RosterLayout = {
   bench: string[];
   ir: string[];
   taxi: string[];
-  capacity: Record<"active" | "starting" | "bench" | "ir" | "taxi", Capacity>;
+  capacity: Record<"active" | "bench" | "ir" | "taxi", Capacity> & { starting?: Capacity };
 };
 type Team = { id: number; name: string; division_name: string | null; sleeper_record?: { wins: number; losses: number; ties: number } | null; members: Member[]; picks: OwnedPick[]; layout?: RosterLayout };
 type League = {
@@ -1041,6 +1041,15 @@ function Picks() {
     </>
   );
 }
+function startingCapacity(layout: RosterLayout): Capacity {
+  if (layout.capacity.starting) return layout.capacity.starting;
+  const total = layout.starting_positions.length;
+  if (!layout.starters || layout.starters.length < total) return { used: null, total };
+  const inactive = new Set([...layout.ir, ...layout.taxi]);
+  const assigned = new Set(layout.starters.filter(id => id && id !== "0" && !inactive.has(id)));
+  return { used: assigned.size, total };
+}
+
 function capacityLabel(capacity: Capacity) {
   if (capacity.used == null) return "Usage unavailable; " + (capacity.total == null ? "capacity unavailable" : capacity.total + " slots");
   if (capacity.total == null) return capacity.used + " used; capacity unavailable";
@@ -1120,6 +1129,7 @@ function LeaguePage() {
   const [h, setHorizon] = useState(0);
   const d = data.data;
   const team = d?.league.teams.find(t => t.id === selected);
+  const layout = team?.layout;
   const report = d?.analysis.teams.find(t => t.team_id === selected);
   const strategy = simulation.data?.strategy.teams.find(t => t.team_id === selected);
   const lineup = report?.horizons[h];
@@ -1144,9 +1154,10 @@ function LeaguePage() {
             {[0, 1, 2, 3].map(i => <option value={d.profile.season_id + i} key={i}>{period(d.profile.season_id, i)}</option>)}
           </select></label>}
         </div>
-        {team?.layout && <ul className="capacity-summary">
-          {([["starting", "Active roster"], ["bench", "Bench"], ["ir", "IR"], ["taxi", "Taxi"]] as const).map(([key, label]) =>
-            <li key={key}><strong>{label}</strong> {capacityLabel(team.layout!.capacity[key])}</li>)}
+        {layout && <ul className="capacity-summary">
+          <li><strong>Active roster</strong> {capacityLabel(startingCapacity(layout))}</li>
+          {([["bench", "Bench"], ["ir", "IR"], ["taxi", "Taxi"]] as const).map(([key, label]) =>
+            <li key={key}><strong>{label}</strong> {capacityLabel(layout.capacity[key])}</li>)}
         </ul>}
         {report && lineup && <>
           <p><Link to="/trade?mode=rosters">Analyze a trade for this roster</Link></p>

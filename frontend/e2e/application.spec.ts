@@ -418,3 +418,21 @@ test("team assets retain unpriced players and picks and roster panels adapt to v
   expect(mobile[1]!.y).toBeLessThan(mobile[2]!.y);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("roster loads with a server that predates starting capacity metadata", async ({ page }) => {
+  test.skip(live, "Uses fixture starter and bench counts.");
+  await page.route("**/api/leagues/*/analysis?*", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    for (const team of data.league.teams) delete team.layout.capacity.starting;
+    await route.fulfill({ response, json: data });
+  });
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/roster");
+  await expect(page.getByRole("heading", { name: "Team Assets" })).toBeVisible();
+  const capacity = page.locator(".capacity-summary");
+  await expect(capacity.getByText("Active roster").locator("..")).toContainText("3/4 used");
+  await expect(capacity.getByText("Bench").locator("..")).toContainText("1/1 used");
+  expect(errors).toEqual([]);
+});

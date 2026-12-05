@@ -20,7 +20,7 @@ The app owns a single league provider. It restores a valid public ID and a roste
 
 The imported Sleeper scoring and lineup settings are shown separately when incompatible. Published projections, values and draft estimates still use the configured warehouse scoring profile. The application can display incompatible rosters, and it blocks unsupported ownership-aware pricing and simulations. Generic comparison remains available.
 
-The builder uses **receives** labels. Team 1's displayed assets become outgoing Side B in the API and Team 2's become outgoing Side A. Each ownership-aware picker is scoped to the opposite roster. Preview values use available published prices. The authoritative API calculates the final values and handles pick assumptions, ownership, duplicate assets and capacity limits where applicable. Recommendations use the existing heuristic pick and paired simulation logic. Loading a recommendation fills the builder for review.
+The builder uses **receives** labels. Team 1's displayed assets become outgoing Side B in the API and Team 2's become outgoing Side A. Each ownership-aware picker is scoped to the opposite roster. Swapping in roster-aware mode moves both teams with their packages so the same assets remain with the same owners. Preview values use available published prices. The authoritative API calculates the final values and handles pick assumptions, ownership, duplicate assets and capacity limits where applicable. Recommendations use the existing heuristic pick and paired simulation logic. Loading a recommendation fills the builder for review.
 
 ## SRS and remaining work
 
@@ -34,10 +34,10 @@ The pre-change baseline passed 129 Python tests and eight subtests, frontend lin
 
 | Check | Final outcome |
 | --- | --- |
-| Python regression | 129 passed and eight subtests passed in 15.15 seconds. Two dependency deprecation warnings. |
-| Frontend | ESLint, TypeScript and production bundle passed. The build emitted the two existing React Router directive warnings. JS was 278.84 kB, 88.40 kB gzip. |
-| Fixture browser | 10 passed, three live-only skips, zero failures in 15.8 seconds. |
-| Live browser | 8 passed, five fixture-only skips, zero failures in 34.4 seconds. Checked real player search, 12 rosters and three divisions, a prior-season incompatibility, live roster trades, a 5,000-trial simulation and automated recommendations. |
+| Python regression | 129 passed and eight subtests passed in 10.68 seconds. Two dependency deprecation warnings. |
+| Frontend | ESLint, TypeScript and production bundle passed. The build emitted the two existing React Router directive warnings. JS was 279.01 kB, 88.45 kB gzip. |
+| Fixture browser | 10 passed, three live-only skips, zero failures in 18.9 seconds. |
+| Live browser | 8 passed, five fixture-only skips, zero failures in 34.3 seconds. Checked real player search, 12 rosters and three divisions, a prior-season incompatibility, live roster trades and package swapping, a 5,000-trial simulation and automated recommendations. |
 | Integration | Read-only live API smoke returned 858 assets and 144 pick valuations. Disposable PostgreSQL publication and grants tests, Docker build and HTTP smoke passed. |
 | Security | No server credential markers in the built JavaScript. npm audit and pip-audit reported zero known advisories. |
 | Live performance | Two 5,000-trial fixed-seed requests produced identical outcomes in 3.606 and 3.394 seconds. Engine times were 0.280 and 0.301 seconds. Three ranking requests took 0.008–0.010 seconds and league loads took 0.657–1.286 seconds. |
@@ -46,7 +46,7 @@ Run `python -m pytest -q`, `npm --prefix frontend run lint`, `npm --prefix front
 
 Run `npm --prefix frontend run test:e2e` for fixture mode. Set `PLAYWRIGHT_CAPTURE_UI=1` to capture the fixture screens. Set `PLAYWRIGHT_LIVE=1` and `PLAYWRIGHT_PHASE5_LIVE=1` for the live mode with an authorized configured league. Use `$env:NAME='1'` in PowerShell and `export NAME=1` in macOS/Linux shells. Set `PLAYWRIGHT_PYTHON` to the virtual environment interpreter if needed. Use a different test port via `PLAYWRIGHT_PORT` if the default 18774 is occupied.
 
-The screenshot suite verifies layout widths of 1440, 768 and 390 pixels and captures desktop and mobile views from synthetic fixtures.
+The screenshot suite verifies layout widths of 1440, 768 and 390 pixels and captures desktop and mobile views from synthetic fixtures. Navigation wraps at narrow widths so all destinations stay visible.
 
 ## Screenshots
 

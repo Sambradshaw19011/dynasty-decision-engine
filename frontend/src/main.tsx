@@ -1370,6 +1370,16 @@ function TradePage() {
     setLeft([]);
     setRight([]);
   }
+  function swap() {
+    if (mode && !pair) return;
+    invalidate();
+    if (mode) {
+      setRoster(b);
+      setPartner(a);
+    }
+    setLeft(right);
+    setRight(left);
+  }
   function add(side: "left" | "right", leg: Leg) {
     invalidate();
     if ([...left, ...right].some(l => l.id === leg.id && l.kind === leg.kind)) {
@@ -1498,6 +1508,9 @@ function TradePage() {
         <div className="filters">
           <button className="primary" disabled={busy || !left.length || !right.length || !validBand || (mode && !pair)}
             onClick={submit}>{busy ? "Analyzing…" : "Analyze trade"}</button>
+          <button disabled={(!left.length && !right.length) || (mode && !pair)} onClick={swap}>
+            {mode ? "Swap teams and packages" : "Swap packages"}
+          </button>
           <button disabled={!left.length && !right.length} onClick={reset}>Reset package</button>
         </div>
       </div>

@@ -558,12 +558,11 @@ main > button {
     padding: 4px 5px 9px;
   }
   .shell nav {
-    display: flex;
-    overflow: auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .shell nav a {
     padding: 8px;
-    white-space: nowrap;
+    line-height: 1.25;
   }
   .aside-foot {
     display: none;
@@ -586,13 +585,16 @@ main > button {
   }
 }
 @media (max-width: 430px) {
+  .shell nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .metrics {
     grid-template-columns: 1fr;
   }
   .filters label {
     width: 100%;
   }
-  .filters input,
+  .filters input:not([type="checkbox"]),
   .filters select {
     width: 100%;
   }

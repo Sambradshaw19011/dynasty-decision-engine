@@ -13,6 +13,8 @@ Chronological training compares recent production baselines with regularized and
 
 ### Evidence and release limits
 
+Phase 6 consolidates league selection across the application. League Overview hosts simulation and comparison, Roster keeps lineup and depth analysis, and Trade Analyzer combines ownership-aware packages with strategy and paired recommendations. The selected Sleeper league is checked against the active analytical publication before its settings can be used for league-specific analysis. See the [feature relocation map and current captures](ui-refinement.md).
+
 Reproduced historical comparisons favored the documented selection policy in all 24 position and horizon pairs. Remaining-season QB MAE was 21.79 against 27.87 baseline, and D/ST MAE was 16.39 against 25.20. D/ST future-season R² was negative, which limits the value of long-range defense forecasts. In the live data audit, 378 comparable player scores matched Sleeper and 32 of 33 comparable defense scores matched within 0.01 points. The one difference was a Cincinnati special-teams recovery credit.
 
 The regression suite passed 129 Python tests and eight subtests. Playwright passed six fixture tests and one separately enabled live case. The live application smoke returned 858 assets and 144 pick estimates. The 5,000-trial fixture benchmark median was 1.323 seconds. See the [completion report](completion-report.md) and [model card](model-evaluation.md) for evidence boundaries. Browser captures show the decision workflow at [desktop](screenshots/phase5-outlook-desktop.png) and [mobile](screenshots/phase5-outlook-mobile.png) widths.

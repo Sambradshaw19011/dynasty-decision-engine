@@ -239,6 +239,15 @@ test("read-only launch roster and multi-asset trade", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: /roster impact/ }),
   ).toHaveCount(2);
+  const team = page.getByRole("combobox", { name: "Team", exact: true });
+  const partner = page.getByRole("combobox", { name: "Trade partner" });
+  const originalTeam = await team.inputValue();
+  const originalPartner = await partner.inputValue();
+  await page.getByRole("button", { name: "Swap teams and packages" }).click();
+  await expect(team).toHaveValue(originalPartner);
+  await expect(partner).toHaveValue(originalTeam);
+  await expect(page.getByRole("heading", { name: /roster impact/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Analyze trade" })).toBeEnabled();
   await page.getByRole("combobox", { name: "Trade partner" }).selectOption("0");
   await expect(page.getByRole("heading", { name: /roster impact/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Analyze trade" })).toBeDisabled();

@@ -10,7 +10,7 @@ The CSE 499 addendum in the supplied SRS v1.2 controls core/stretch priority whe
 | FR-004 | Core | Identity mapping | bridge_player_ids; application/data.py | Roster API and bridge audit | PASS | Coverage is partial and surfaced. |
 | FR-005 | Core | Normalized storage | database/migrations/001–005 | Live warehouse audit and SQL fixture | PASS | Season/week records and canonical relationships. |
 | FR-006 | Core | Save supported scoring configuration | application/data.py; frontend Settings | Save and reopen browser regression | PASS | Browser-local rule settings. Analytical publications remain scoring-profile-specific. |
-| FR-007 | Core | Fantasy scoring | migration 003; scoring tables | 378 comparable Sleeper reference scores | PASS | Zero mismatches on matched numeric IDs. Separate K and D/ST verification remains bounded. |
+| FR-007 | Core | Fantasy scoring | migration 003; scoring tables | 378 comparable player references and 33 team defenses | FAIL | Player and kicker comparisons passed. One D/ST special-teams recovery rule disagreed with the Sleeper reference. |
 | FR-008 | Core | Usage and performance features | src/features | Phase 2/3 feature tests | PASS | Cutoff and missing-data fixtures. |
 | FR-009 | Core | Model training and evaluation | src/ml/weekly_forecasts.py | Registry evidence and chronological fold tests | PASS | Existing registered metrics and tested training code. Full refresh execution remains open. |
 | FR-010 | Core | Forecast plus uncertainty | application/risk.py; asset pages | Phase 5 risk tests and browser | PASS | Observed-game baseline coverage scope. |

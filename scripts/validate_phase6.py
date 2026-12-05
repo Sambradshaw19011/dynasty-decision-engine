@@ -11,7 +11,7 @@ from urllib.parse import quote
 import psycopg2
 from psycopg2 import sql
 
-from src.application.data import Warehouse, settings
+from src.application.data import Warehouse, settings, team_code
 from src.ml.weekly_inference import BUCKET
 
 
@@ -41,11 +41,12 @@ def scoring_reference(cursor, scoring, directory):
           select * from jsonb_to_recordset(%s::jsonb)
             as ref(season integer, week integer, source_id text, points numeric)
         ), matches as (
-          select ref.*, b.player_id, score.n, score.points as warehouse_points
+          select ref.*, b.player_id, p.position, score.n, score.points as warehouse_points
           from reference ref
           left join public.bridge_player_ids b
             on b.source_system = 'sleeper' and b.identifier_type = 'sleeper_player_id'
             and b.source_player_id = ref.source_id and b.review_status = 'matched' and b.is_primary
+          left join public.dim_player p on p.player_id = b.player_id
           left join lateral (
             select count(*) as n, sum(s.calculated_points) as points
             from public.v_current_player_weekly_scores s
@@ -53,17 +54,47 @@ def scoring_reference(cursor, scoring, directory):
               and s.season_type = 'REG' and s.scoring_settings_id = %s
           ) score on true
         )
-        select count(*), count(*) filter (where player_id is null),
+        select coalesce(position, 'unknown'), count(*), count(*) filter (where player_id is null),
           count(*) filter (where player_id is not null and n = 0),
           count(*) filter (where n > 1), count(*) filter (where n = 1),
           count(*) filter (where n = 1 and abs(points - warehouse_points) > 0.01)
         from matches
+        group by grouping sets ((), (position))
+        order by grouping(position) desc, position
         """, (json.dumps(rows), scoring))
     keys = ("reference_rows", "unmapped", "no_score", "multiple_scores", "compared", "mismatches")
-    return dict(zip(keys, cursor.fetchone()), excluded=len(references) - len(rows), tolerance=0.01)
+    totals = dict(zip(keys, cursor.fetchone()[1:]))
+    by_position = {row[0]: dict(zip(keys, row[1:])) for row in cursor}
+    defenses = [
+        dict(season=year, week=week, code=team_code(source), points=next(iter(scores)))
+        for (year, week, source), scores in references.items()
+        if len(scores) == 1 and source.isascii() and source.isalpha() and 2 <= len(source) <= 3
+    ]
+    cursor.execute("""
+        with reference as (
+          select * from jsonb_to_recordset(%s::jsonb)
+            as ref(season integer, week integer, code text, points numeric)
+        ), matches as (
+          select ref.*, score.n, score.points as warehouse_points
+          from reference ref
+          left join lateral (
+            select count(*) as n, sum(s.calculated_points) as points
+            from public.fact_calculated_team_weekly_scores s
+            where s.team_code = ref.code and s.season_id = ref.season and s.week = ref.week
+              and s.season_type = 'REG' and s.scoring_settings_id = %s
+          ) score on true
+        )
+        select count(*), count(*) filter (where n = 0), count(*) filter (where n > 1),
+          count(*) filter (where n = 1),
+          count(*) filter (where n = 1 and abs(points - warehouse_points) > 0.01)
+        from matches
+        """, (json.dumps(defenses), scoring))
+    defense_keys = ("reference_rows", "no_score", "multiple_scores", "compared", "mismatches")
+    return dict(totals, by_position=by_position, defenses=dict(zip(defense_keys, cursor.fetchone())),
+                excluded=len(references) - len(rows) - len(defenses), tolerance=0.01)
 
 
-def warehouse_audit(connection, scoring, reference):
+def warehouse_audit(connection, scoring, season, reference):
     connection.set_session(readonly=True, isolation_level="REPEATABLE READ")
     result = {}
     with connection, connection.cursor() as cursor:
@@ -112,6 +143,33 @@ def warehouse_audit(connection, scoring, reference):
             "and b.review_status = 'matched' and b.is_primary and b.player_id is not null)",
         )
         result["sleeper_directory_without_bridge"] = cursor.fetchone()[0]
+        cursor.execute("""
+            select week, count(*),
+              count(*) filter (where home_score is not null and away_score is not null)
+            from public.dim_game where season_id = %s and season_type = 'REG'
+            group by week order by week
+            """, (season,))
+        result["regular_schedule"] = [
+            dict(week=week, scheduled=scheduled, score_present=scored) for week, scheduled, scored in cursor
+        ]
+        cursor.execute("""
+            select count(*) from (
+              select source_player_id, game_id, season_type
+              from public.fact_player_weekly_stats
+              where season_id = %s and source_player_id is not null and game_id is not null
+              group by source_player_id, game_id, season_type having count(*) > 1
+            ) duplicates
+            """, (season,))
+        result["weekly_stats_duplicate_source_game_keys"] = cursor.fetchone()[0]
+        cursor.execute("""
+            select count(*) filter (where s.player_id is not null and p.player_id is null),
+              count(*) filter (where s.game_id is not null and g.game_id is null)
+            from public.fact_player_weekly_stats s
+            left join public.dim_player p on p.player_id = s.player_id
+            left join public.dim_game g on g.game_id = s.game_id
+            where s.season_id = %s
+            """, (season,))
+        result["weekly_stats_orphans"] = dict(zip(("player_id", "game_id"), cursor.fetchone()))
         cursor.execute("""
             select c.relname, c.relrowsecurity,
               has_table_privilege('anon', c.oid, 'select'),
@@ -179,6 +237,7 @@ if __name__ == "__main__":
     if args.warehouse:
         with closing(psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=10, sslmode="require")) as connection:
             evidence["warehouse"] = warehouse_audit(
-                connection, evidence["publication"]["scoring_settings_id"], args.reference,
+                connection, evidence["publication"]["scoring_settings_id"],
+                evidence["publication"]["season"], args.reference,
             )
     args.output.write_text(json.dumps(evidence, indent=2, default=str) + "\n", encoding="utf-8")

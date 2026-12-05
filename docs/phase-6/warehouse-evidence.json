@@ -3300,6 +3300,103 @@
       }
     ],
     "sleeper_directory_without_bridge": 3366,
+    "regular_schedule": [
+      {
+        "week": 1,
+        "scheduled": 16,
+        "score_present": 16
+      },
+      {
+        "week": 2,
+        "scheduled": 16,
+        "score_present": 16
+      },
+      {
+        "week": 3,
+        "scheduled": 16,
+        "score_present": 16
+      },
+      {
+        "week": 4,
+        "scheduled": 16,
+        "score_present": 16
+      },
+      {
+        "week": 5,
+        "scheduled": 15,
+        "score_present": 15
+      },
+      {
+        "week": 6,
+        "scheduled": 14,
+        "score_present": 14
+      },
+      {
+        "week": 7,
+        "scheduled": 14,
+        "score_present": 14
+      },
+      {
+        "week": 8,
+        "scheduled": 14,
+        "score_present": 14
+      },
+      {
+        "week": 9,
+        "scheduled": 15,
+        "score_present": 15
+      },
+      {
+        "week": 10,
+        "scheduled": 14,
+        "score_present": 14
+      },
+      {
+        "week": 11,
+        "scheduled": 13,
+        "score_present": 13
+      },
+      {
+        "week": 12,
+        "scheduled": 16,
+        "score_present": 16
+      },
+      {
+        "week": 13,
+        "scheduled": 14,
+        "score_present": 1
+      },
+      {
+        "week": 14,
+        "scheduled": 15,
+        "score_present": 0
+      },
+      {
+        "week": 15,
+        "scheduled": 16,
+        "score_present": 0
+      },
+      {
+        "week": 16,
+        "scheduled": 16,
+        "score_present": 0
+      },
+      {
+        "week": 17,
+        "scheduled": 16,
+        "score_present": 0
+      },
+      {
+        "week": 18,
+        "scheduled": 16,
+        "score_present": 0
+      }
+    ],
+    "weekly_stats_duplicate_source_game_keys": 0,
+    "weekly_stats_orphans": {
+      "player_id": 0,
+      "game_id": 0
+    },
     "publication_access": [
       {
         "relation": "current_draft_pick_publication",
@@ -3357,7 +3454,72 @@
       "multiple_scores": 0,
       "compared": 378,
       "mismatches": 0,
-      "excluded": 37,
+      "by_position": {
+        "CB": {
+          "reference_rows": 2,
+          "unmapped": 0,
+          "no_score": 1,
+          "multiple_scores": 0,
+          "compared": 1,
+          "mismatches": 0
+        },
+        "K": {
+          "reference_rows": 32,
+          "unmapped": 0,
+          "no_score": 2,
+          "multiple_scores": 0,
+          "compared": 30,
+          "mismatches": 0
+        },
+        "QB": {
+          "reference_rows": 88,
+          "unmapped": 0,
+          "no_score": 33,
+          "multiple_scores": 0,
+          "compared": 55,
+          "mismatches": 0
+        },
+        "RB": {
+          "reference_rows": 162,
+          "unmapped": 0,
+          "no_score": 63,
+          "multiple_scores": 0,
+          "compared": 99,
+          "mismatches": 0
+        },
+        "TE": {
+          "reference_rows": 91,
+          "unmapped": 0,
+          "no_score": 30,
+          "multiple_scores": 0,
+          "compared": 61,
+          "mismatches": 0
+        },
+        "WR": {
+          "reference_rows": 229,
+          "unmapped": 0,
+          "no_score": 97,
+          "multiple_scores": 0,
+          "compared": 132,
+          "mismatches": 0
+        },
+        "unknown": {
+          "reference_rows": 1,
+          "unmapped": 1,
+          "no_score": 0,
+          "multiple_scores": 0,
+          "compared": 0,
+          "mismatches": 0
+        }
+      },
+      "defenses": {
+        "reference_rows": 37,
+        "no_score": 4,
+        "multiple_scores": 0,
+        "compared": 33,
+        "mismatches": 1
+      },
+      "excluded": 0,
       "tolerance": 0.01
     }
   }

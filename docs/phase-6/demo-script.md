@@ -1,12 +1,12 @@
 # Demo script
 
-Use the [README startup commands](../../README.md). For live demo use only an authorized public league. For a fixture demo replace `src.application.api:app` in the Uvicorn command with `--app-dir tests application_fixture:app`.
+Use the [README startup commands](../../README.md). Run the real server with approved warehouse credentials for a live demonstration. Use the synthetic Playwright captures when live upstream services are unavailable.
 
-1. Open `/rankings`, choose a position and select an asset. Point out the four forecast horizons and navigate to weekly risk and historical scoring.
-2. Open `/picks`, switch to the heuristic valuation and choose the early estimate. Explain how an unknown slot produces a range.
-3. Open `/league`, import a league and inspect a roster and its depth. Use the fixture league ID `100` with the synthetic application.
-4. Open `/outlook`, choose up to 5,000 trials, keep seed 42, and click **Run simulation**. Review the record distribution, strategy reasons and available playoff odds.
-5. Select a trade partner and click **Find trade suggestions**. Use the trade evaluator to show both sides and the roster comparison.
-6. Open `/settings`, expand **Canonical scoring rules**, and show the published model lineage.
+1. Open `/` and use **Connect a Sleeper league**. In the fixture use ID `100`. Select a league from the import results and point out the distinction between the selected Sleeper league and the active analytical publication.
+2. Expand **Simulation settings**. Run 100 trials for a quick demonstration, keep seed 42, and select a bracket only when it matches the league. Show actual records, projected wins, postseason uncertainty, league comparison and team strategy.
+3. Open `/roster`, choose a roster and a forecast horizon. Review the optimized lineup, depth, age distribution, player links and draft capital.
+4. Open `/trade`. Choose a partner, search the opposite roster for each receiving side, then click **Analyze trade**. Show model values, four-horizon starter impact, depth, age and capital. Expand **Final record and seed distributions** and generate recommendations. Load a suggested package into the builder when one is available.
+5. Open `/rankings`, filter by position or player name, and inspect a player profile. Then open `/picks` and compare the heuristic and published estimates.
+6. Open `/settings` and inspect canonical scoring rules and model lineage. Show an incompatible league warning if an authorized alternate league is available.
 
-If an upstream source is unavailable, show the fixture captures from [desktop](screenshots/phase5-outlook-desktop.png) and [mobile](screenshots/phase5-outlook-mobile.png).
+[Desktop and mobile captures](ui-refinement.md#screenshots) · [Acceptance evidence](completion-report.md)

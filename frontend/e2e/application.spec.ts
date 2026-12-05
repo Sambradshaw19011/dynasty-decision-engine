@@ -6,7 +6,7 @@ const live = process.env.PLAYWRIGHT_LIVE === "1";
 test("publication, rankings, history and pick curve", async ({ page }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Dynasty overview" }),
+    page.getByRole("heading", { name: "League Overview" }),
   ).toBeVisible();
   await expect(page.getByText(/^Week \d+$/)).toBeVisible();
   await page.getByRole("link", { name: "Rankings", exact: true }).click();
@@ -29,7 +29,7 @@ test("publication, rankings, history and pick curve", async ({ page }) => {
   ).toBeVisible();
   await page.goBack();
   await expect(page.getByLabel("Position")).toHaveValue("D/ST");
-  await page.getByRole("link", { name: "Draft picks", exact: true }).click();
+  await page.getByRole("link", { name: "Draft Picks", exact: true }).click();
   await expect(
     page.getByText(/Provisional NFL draft-capital proxy/),
   ).toBeVisible();
@@ -43,7 +43,7 @@ test("publication, rankings, history and pick curve", async ({ page }) => {
       path: "test-results/screenshots/draft-picks.png",
       fullPage: true,
     });
-  await page.getByRole("link", { name: "Settings & sources" }).click();
+  await page.getByRole("link", { name: "Settings & Sources" }).click();
   await expect(
     page.getByRole("heading", { name: "Publication lineage" }),
   ).toBeVisible();
@@ -70,39 +70,113 @@ test("configured league shows live players, all rosters and its three divisions"
   await expect(page.getByRole("heading", { name: "Historical fantasy scoring" })).toBeVisible();
 
   await page.goto("/trade");
+  await page.getByLabel("Roster-aware comparison").uncheck();
   await page.getByLabel("A search").fill("olave");
   await expect(page.getByLabel("A add asset").locator("option", { hasText: "Chris Olave" })).toHaveCount(1);
+  await page.getByLabel("A search").press("ArrowDown");
+  await expect(page.getByLabel("A add asset")).toBeFocused();
   await page.getByLabel("A search").fill("zzzzzzzzzzzz");
   await expect(page.getByText("No eligible assets match.")).toBeVisible();
 
-  await page.goto("/league");
+  await page.goto("/roster");
   await expect(page.getByRole("combobox", { name: "Roster", exact: true }).locator("option")).toHaveCount(12);
+  await page.getByRole("link", { name: "League Overview" }).click();
   const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Division" }) });
   for (const division of ["East", "North", "West"]) {
     await expect(table.getByRole("cell", { name: division, exact: true })).toHaveCount(4);
   }
 });
 
-test("league IDs can be cleared and replaced in simulation and roster-aware trade", async ({ page }) => {
-  await page.route("**/api/leagues/1/**", (route) =>
-    route.fulfill({ status: 404, json: { error: { detail: "Sleeper league ID 1 was unavailable." } } }),
-  );
-  await page.goto("/outlook");
-  const id = page.getByLabel("Sleeper league ID");
-  await expect(id).toHaveValue(/^\d+$/);
-  await id.fill("");
-  await expect(id).toHaveValue("");
-  await id.fill("1");
-  await page.getByRole("button", { name: "Run simulation" }).click();
-  await expect(page.getByRole("alert")).toHaveText(/league ID 1 was unavailable/);
+test("a prior-season Sleeper import retains rosters and blocks incompatible analytics", async ({ page }) => {
+  test.skip(!live || process.env.PLAYWRIGHT_PHASE5_LIVE !== "1", "Requires the configured live league.");
+  const { profile } = await (await page.request.get("/api/profile")).json();
+  const source = await page.request.get("https://api.sleeper.app/v1/league/" + profile.league_id);
+  expect(source.ok()).toBeTruthy();
+  const previous: string | undefined = (await source.json()).previous_league_id;
+  test.skip(!previous || previous === "0", "The live league has no prior-season link.");
+  await page.goto("/");
+  await page.getByLabel("League ID", { exact: true }).fill(previous!);
+  await page.getByRole("button", { name: "Find league" }).click();
+  await page.getByRole("button", { name: /^Select / }).click();
+  await expect(page.getByText(/League season differs from the published season/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run simulation" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Roster", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Roster", exact: true }).locator("option").first()).toBeAttached();
+  await page.getByRole("link", { name: "Trade Analyzer" }).click();
+  await expect(page.getByText(/League season differs from the published season/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Analyze trade" })).toBeDisabled();
+});
 
-  await page.goto("/trade");
-  await page.getByLabel("Roster-aware comparison").check();
-  await expect(id).toHaveValue(/^\d+$/);
-  await id.fill("");
-  await expect(id).toHaveValue("");
-  await id.fill("1");
-  await expect(page.getByRole("alert")).toHaveText(/league ID 1 was unavailable/);
+test("one imported league and roster persist across pages, reload and disconnect", async ({ page }) => {
+  test.skip(live, "Uses two mocked Sleeper import choices.");
+  const profile = (await (await page.request.get("/api/profile")).json()).profile;
+  const fixture = await (await page.request.get("/api/leagues/" + profile.league_id + "/analysis")).json();
+  await page.route("**/api/leagues/import", route => route.fulfill({ json: { items: [
+    { id: "101", name: "First league", season: "2026" },
+    { id: "102", name: "Second league", season: "2025" },
+  ] } }));
+  let releaseOld!: () => void;
+  const oldResponse = new Promise<void>(resolve => { releaseOld = resolve; });
+  let markStarted!: () => void;
+  const oldStarted = new Promise<void>(resolve => { markStarted = resolve; });
+  await page.route("**/api/leagues/101/analysis?*", async route => {
+    markStarted();
+    await oldResponse;
+    await route.fulfill({ json: { ...fixture, league: { ...fixture.league, id: "101", name: "First league" } } }).catch(() => {});
+  });
+  await page.route("**/api/leagues/102/analysis?*", route => route.fulfill({ json: {
+    ...fixture,
+    league: { ...fixture.league, id: "102", name: "Second league", season: 2025, compatible: false,
+      differences: ["League season differs from the published season"], scoring_settings: { rec: 0.5 } },
+    analysis: { status: "incompatible", teams: [] },
+  } }));
+  await page.goto("/");
+  await page.getByLabel("Trials", { exact: true }).fill("100");
+  await page.getByRole("button", { name: "Run simulation" }).click();
+  await expect(page.getByRole("heading", { name: "Standings and probabilities" })).toBeVisible();
+  await page.getByLabel("Import by").selectOption("username");
+  await page.getByLabel("Sleeper username").fill("fixture");
+  await page.getByRole("button", { name: "Find league" }).click();
+  await expect(page.getByRole("button", { name: /Select First league/ })).toBeVisible();
+  await page.getByRole("button", { name: /Select First league/ }).click();
+  await oldStarted;
+  await page.getByRole("button", { name: "Find league" }).click();
+  await page.getByRole("button", { name: /Select Second league/ }).click();
+  await expect(page.getByText("League season differs from the published season")).toBeVisible();
+  releaseOld();
+  await expect(page.getByRole("link", { name: "Second league" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Standings and probabilities" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Run simulation" })).toHaveCount(0);
+  await page.getByText("Imported Sleeper scoring rules").click();
+  await expect(page.getByRole("cell", { name: "0.5" })).toBeVisible();
+  await page.getByRole("link", { name: "Roster", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Second league" })).toBeVisible();
+  await expect(page.getByLabel("League ID", { exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Trade Analyzer" }).click();
+  await expect(page.getByText("League season differs from the published season")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Analyze trade" })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Second league" })).toBeVisible();
+  await page.getByRole("link", { name: "League Overview" }).click();
+  await page.getByRole("button", { name: "Disconnect league" }).click();
+  await page.reload();
+  await expect(page.getByText("Connect a league to see its rosters")).toBeVisible();
+  await page.getByRole("button", { name: "Connect publication league" }).click();
+  await page.getByRole("link", { name: "Roster", exact: true }).click();
+  await page.getByRole("combobox", { name: "Roster", exact: true }).selectOption("2");
+  await page.getByRole("link", { name: "Trade Analyzer" }).click();
+  await expect(page.getByRole("combobox", { name: "Team", exact: true })).toHaveValue("2");
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Team", exact: true })).toHaveValue("2");
+});
+
+test("legacy analysis URLs remain usable", async ({ page }) => {
+  await page.goto("/league");
+  await expect(page).toHaveURL(/\/roster$/);
+  await expect(page.getByRole("heading", { name: "Roster", exact: true })).toBeVisible();
+  await page.goto("/outlook");
+  await expect(page.getByRole("heading", { name: "League Overview" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Season outlook", exact: true })).toHaveCount(0);
 });
 
 test("read-only launch roster and multi-asset trade", async ({ page }) => {
@@ -114,10 +188,9 @@ test("read-only launch roster and multi-asset trade", async ({ page }) => {
     page.getByRole("heading", { name: "Optimized lineup" }),
   ).toBeVisible();
   await page.getByLabel("Forecast horizon").selectOption("1");
-  await expect(
-    page.getByRole("heading", { name: "League comparison" }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Trade evaluator" }).click();
+  await expect(page.getByRole("heading", { name: "Positional depth" })).toBeVisible();
+  await page.getByRole("link", { name: "Trade Analyzer" }).click();
+  await page.getByLabel("Roster-aware comparison").uncheck();
   await expect(
     page.getByLabel("A add asset").locator("option").nth(1),
   ).toBeAttached();
@@ -127,9 +200,9 @@ test("read-only launch roster and multi-asset trade", async ({ page }) => {
     page.getByLabel("B add asset").locator("option").nth(1),
   ).toBeAttached();
   await page.getByLabel("B add asset").selectOption({ index: 1 });
-  await page.getByRole("button", { name: "Evaluate packages" }).click();
+  await page.getByRole("button", { name: "Analyze trade" }).click();
   await expect(
-    page.getByText("Difference (A − B)", { exact: true }),
+    page.getByText("Absolute value difference", { exact: true }),
   ).toBeVisible();
   if (live) {
     mkdirSync("test-results/screenshots", { recursive: true });
@@ -143,20 +216,48 @@ test("read-only launch roster and multi-asset trade", async ({ page }) => {
     .first()
     .click();
   await expect(
-    page.getByRole("button", { name: "Evaluate packages" }),
+    page.getByRole("button", { name: "Analyze trade" }),
   ).toBeDisabled();
   await page.getByLabel("Roster-aware comparison").check();
-  await expect(
-    page.getByLabel("A roster").locator("option").nth(2),
-  ).toBeAttached();
-  await page.getByLabel("A roster").selectOption({ index: 1 });
-  await page.getByLabel("B roster").selectOption({ index: 2 });
-  await page.getByLabel("A add asset").selectOption({ index: 1 });
-  await page.getByLabel("B add asset").selectOption({ index: 1 });
-  await page.getByRole("button", { name: "Evaluate packages" }).click();
+  await page.getByRole("combobox", { name: "Trade partner" }).selectOption({ index: 1 });
+  const a = page.getByLabel("A add asset");
+  const b = page.getByLabel("B add asset");
+  await expect(a.locator("option").nth(1)).toBeAttached();
+  const incomingA = await a.locator("option").nth(1).getAttribute("value");
+  const incomingB = await b.locator("option").nth(1).getAttribute("value");
+  await a.selectOption({ index: 1 });
+  await a.selectOption({ index: 1 });
+  await expect(page.getByRole("alert")).toHaveText("That asset is already selected.");
+  await a.selectOption({ index: 2 });
+  await b.selectOption({ index: 1 });
+  const sent = page.waitForRequest(request => request.url().endsWith("/api/trades/evaluate"));
+  await page.getByRole("button", { name: "Analyze trade" }).click();
+  const body = (await sent).postDataJSON();
+  expect(body.side_a[0].id).toBe(incomingB);
+  expect(body.side_b[0].id).toBe(incomingA);
+  expect(body.side_b).toHaveLength(2);
   await expect(
     page.getByRole("heading", { name: /roster impact/ }),
   ).toHaveCount(2);
+  await page.getByRole("combobox", { name: "Trade partner" }).selectOption("0");
+  await expect(page.getByRole("heading", { name: /roster impact/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Analyze trade" })).toBeDisabled();
+});
+
+test("zero published values show a zero preview without dividing by zero", async ({ page }) => {
+  test.skip(live, "Uses synthetic zero-price assets.");
+  const source = await (await page.request.get("/api/assets?limit=2")).json();
+  await page.route("**/api/assets?eligible=true**", route => route.fulfill({ json: {
+    ...source,
+    items: source.items.map((asset: object) => ({ ...asset, trade_value: 0 })),
+  } }));
+  await page.goto("/trade");
+  await page.getByLabel("Roster-aware comparison").uncheck();
+  await page.getByLabel("A add asset").selectOption({ index: 1 });
+  await page.getByLabel("B add asset").selectOption({ index: 2 });
+  await expect(page.getByText("0.00 preview", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("No positive model value on either side.")).toBeVisible();
+  await expect(page.locator("meter")).toHaveCount(0);
 });
 
 test("mobile navigation and keyboard focus", async ({ page }) => {

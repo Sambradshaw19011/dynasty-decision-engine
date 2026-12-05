@@ -51,6 +51,9 @@ def test_api_import_and_trade(client):
     roster=client.get("/api/leagues/100/analysis").json()
     assert roster["league"]["compatible"]
     assert len(roster["analysis"]["teams"])==2
+    assert roster["league"]["scoring_settings"]["bonus_rec_te"] == 1
+    assert "SUPER_FLEX" in roster["league"]["roster_positions"]
+    assert {"team", "birth_date"} <= roster["league"]["teams"][0]["members"][0].keys()
     assert client.get("/api/rosters/1/analysis?league_id=100").json()["analysis"]["unpriced_assets"]==0
     out=client.post("/api/trades/evaluate",json=payload()).json()["result"]
     assert out["side_a_value"]==100 and out["side_b_value"]==30

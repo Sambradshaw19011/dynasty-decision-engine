@@ -43,3 +43,7 @@ A leftover Playwright fixture worker occupied port 8174 and returned synthetic r
 The season-outlook and roster-aware trade forms preserve an intentionally cleared Sleeper league ID. The league comparison lists division names supplied by Sleeper, and the asset picker reports when a loaded search has no eligible matches. The live checks verified Chris Olave in rankings and trade search, 12 rosters across East, North and West with four in each division, and an alternate Sleeper league import and roster view. The alternate league used a different season, and simulation returned the scoring publication incompatibility.
 
 Python passed 129 tests and eight subtests. Lint, typecheck, production build and the read-only live API smoke passed. Playwright passed seven fixture cases and seven live cases, with two mode-specific skips in each run.
+
+## UI refinement
+
+The shared league session, navigation changes, asset builder, and relocated analytics are documented in the [UI refinement report](ui-refinement.md). Phase 7 remains a separate [roadmap](../phase-7-roadmap.md).

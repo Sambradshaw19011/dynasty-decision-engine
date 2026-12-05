@@ -23,9 +23,11 @@ See [docs/architecture.md](docs/architecture.md), [docs/data_sources.md](docs/da
 
 See the [Phase 6 completion report](docs/phase-6/completion-report.md),
 [user guide](docs/phase-6/user-guide.md), and [deployment runbook](docs/phase-6/deployment-runbook.md).
-The [desktop](docs/phase-5-screenshots/phase5-outlook-desktop.png) and
-[mobile](docs/phase-5-screenshots/phase5-outlook-mobile.png) screenshots show the
-synthetic season-outlook workflow.
+Connect a public Sleeper league once on **League Overview**. The selection
+follows you to **Roster** and **Trade Analyzer**. League Overview also runs
+simulations and shows standings and strategy. Trade Analyzer builds packages
+and shows team context and recommendations. See the
+[UI relocation map and desktop/mobile screenshots](docs/phase-6/ui-refinement.md).
 
 The preserved exploration notebooks are:
 
@@ -87,6 +89,9 @@ Open [the application](http://127.0.0.1:8174). Verify the process at
 indicate missing credentials, an unavailable warehouse or an unpublished
 scoring profile. If the root returns 404, build the frontend before starting
 FastAPI. Use a different loopback port when 8174 is occupied.
+FastAPI serves the browser build and API from the same origin. The application
+uses the backend variables `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+`APP_SCORING_SETTINGS_ID` and `APP_ALLOWED_ORIGINS` are optional.
 
 ### Test
 
@@ -102,6 +107,8 @@ npm --prefix frontend run test:e2e
 In Windows PowerShell, use `npm.cmd` if execution policy blocks the npm
 PowerShell shim. Set `PLAYWRIGHT_PYTHON` to the virtual environment's
 interpreter if `python` points elsewhere.
+Playwright runs on port 18774 by default. See the Phase 6 UI report for live
+and screenshot flags.
 
 ## Repository guide
 

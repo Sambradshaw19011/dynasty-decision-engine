@@ -152,6 +152,10 @@ nav a:hover {
   font-size: 14px;
   color: var(--muted);
   gap: 12px;
+  flex-wrap: wrap;
+}
+.top a {
+  overflow-wrap: anywhere;
 }
 .live {
   background: #e9f8f2;
@@ -453,6 +457,77 @@ summary {
 }
 .picker > label {
   margin-bottom: 8px;
+}
+
+.trade-builder {
+  align-items: stretch;
+}
+.trade-builder > .card {
+  border-top: 3px solid var(--accent, #106b5a);
+}
+.trade-builder select,
+.trade-builder input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.trade-controls,
+.trade-balance {
+  padding: 15px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  min-width: 0;
+}
+.trade-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+.trade-total strong {
+  color: var(--accent, #106b5a);
+}
+.trade-help {
+  font-size: .9rem;
+}
+.trade-assets > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+}
+.trade-assets span {
+  overflow-wrap: anywhere;
+}
+.trade-assets button {
+  padding: 5px 8px;
+}
+.trade-balance meter {
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin-bottom: 8px;
+}
+#trade-builder-heading {
+  margin: 0;
+}
+
+@media (max-width: 540px) {
+  .trade-assets > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .trade-assets > li strong {
+    grid-row: 2;
+  }
+  .trade-assets > li button {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
 }
 main > button {
   justify-self: start;

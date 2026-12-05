@@ -114,6 +114,7 @@ def league_data(source, warehouse, league_id, snapshot):
             members.append(dict(source_id=pid,asset_id=canonical,name=item["name"] if item else pid,status=status,
                 mapping="priced" if item and item["trade_eligible"] else "unpriced" if canonical else "unmapped",
                 position=item["position"] if item else None,
+                team=item.get("team") if item else None, birth_date=item.get("birth_date") if item else None,
                 trade_value=item["trade_value"] if item and item["trade_eligible"] and not mismatch else None))
         standing = roster.get("settings") or {}
         division = standing.get("division")
@@ -128,4 +129,6 @@ def league_data(source, warehouse, league_id, snapshot):
                           division_name=division_name))
     return {"id":league_id,"name":league.get("name") or "Sleeper league","season":int(league["season"]),
             "compatible":not mismatch,"differences":mismatch,"teams":teams,"unknown_pick_ownership":unknown_owners,
+            "scoring_settings":league.get("scoring_settings") or {},
+            "roster_positions":league["roster_positions"],
             "drafts":[{"year":d.get("season"),"status":d.get("status"),"type":d.get("type")} for d in drafts]}

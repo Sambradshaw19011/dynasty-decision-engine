@@ -1,10 +1,12 @@
 # User guide
 
-1. Open **Overview** and import an NFL league by public Sleeper ID or username. When importing by username you can choose a season. Select a result to open the league. If settings differ from the active publication, review the displayed incompatibilities.
-2. Open **Rankings** and search or filter by position and team. Open an asset to view horizon forecasts, recent scoring, replacement points and weekly risk when evidence exists.
-3. Open **Draft picks** and choose a draft year, round and estimate. Compare the published NFL draft-capital proxy with the heuristic slot curve. The estimates use the active league's trade value scale.
-4. Open **Season outlook**, enter the league ID and run the simulation. Fix the seed to reproduce a scenario with the same inputs. Confirm the bracket only if it matches the league. Choose a team to review strategy, depth and age coverage.
-5. Choose a trade partner to generate suggestions, or open **Trade evaluator**, select both sides and evaluate a package. When rosters are selected the app checks ownership and shows before/after results.
-6. Open **Settings & sources** to inspect published scoring rules, model versions and timestamp. Edit **Saved scoring settings** and click **Save scoring settings** to keep a copy of point coefficients in the current browser. Analysis uses the configured scoring publication.
+1. Open **League Overview**. Use **Connect a Sleeper league** to find a public NFL league by ID or username. If you search by username, choose a season and select the intended league from the results. Use the league name in the header to switch or disconnect. The browser remembers your selected league and roster.
+2. On **League Overview**, check compatibility with the active publication. For a compatible league, expand **Simulation settings**, choose trials, seed and bracket behavior, and run the simulation. The standings show observed records, projected wins and available playoff and championship odds. League comparison and team strategy sit below the results.
+3. Open **Roster** to choose a team and forecast horizon, review optimizable starters, positional depth, age coverage, owned picks and player links. Your selected team also appears in Trade Analyzer.
+4. Open **Trade Analyzer**. Choose a partner to compare owned packages. Each panel lists what that team **receives**, and its picker shows assets owned by the other team. Clear roster-aware mode to compare any priced assets on the publication scale. Search players or pick a draft year and round, build both packages, and click **Analyze trade** for authoritative totals and available roster impacts.
+5. In **Trade Analyzer**, expand record and seed distributions after running a simulation. Set **Fairness tolerance** from 0% to 50%, then choose **Generate recommendations**. Review paired outcome estimates and use **Load package into builder** to examine a suggested package.
+6. Use **Rankings** to find players and defenses. Open a profile for four forecast horizons, historical scores, valuation factors and weekly risk where available.
+7. On **Draft Picks**, select a year, round and slot estimate. Compare published proxy prices with the heuristic slot curve. The range reflects slot assumptions.
+8. In **Settings & Sources**, inspect active scoring rules, lineup slots, cutoff and model lineage. Browser-local scoring notes can be saved and reopened. Warehouse calculations use the configured analytical scoring publication.
 
-Treat model predictions, pick ranges, and simulation results as uncertain estimates. Read missing-data and rule-compatibility messages before interpreting an analysis.
+A league import loads public roster information. If its settings or season differ from the active publication, the app shows the mismatch and limits league-specific calculations. Generic analytical comparisons are still available. Forecasts, draft-pick estimates and simulation probabilities carry uncertainty.

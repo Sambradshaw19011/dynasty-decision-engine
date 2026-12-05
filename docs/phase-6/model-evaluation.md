@@ -16,35 +16,37 @@ Risk intervals use calibrated residuals from prior games and a chronological hol
 
 Player values aggregate positive points over eligible lineup replacement with annual discounting and scale the top asset to 100. Pick proxies and heuristic ranges use the same player anchor. A pick range varies the assumed slot. It carries no historical rookie outcome calibration.
 
-## Registered results retrieved during Phase 6
+## Matched chronological evaluation reproduced during Phase 6
 
-These are recorded chronological-policy results from the production registry for the 2026 week 12 publication. All three bundles trained through 2025. Phase 6 retrieved the registry, checked the three private bundles against their registered SHA-256 digests and reran model regression tests. Full-data retraining, fold-matched baseline metrics, offensive sample sizes and independent calibration replay remain open. For supplemental positions the baseline values below summarize candidate folds and their mean snapshot counts. Snapshot rows can represent repeated cutoffs for the same player or team.
+The archived fold manifests match the three checksums in the live 2026 week 12 publication. All bundles trained through 2025 and their private Storage bytes matched the registered checksums. The table compares the selection policy (including its limited-history fallback) with the simple production baseline on identical held-out folds. MAE and RMSE pool the individual snapshot weights across folds. R² and Spearman are the registry's unweighted fold averages for the policy. Multiple cutoffs can represent the same player or team.
 
-| Position | Horizon | Policy MAE | Policy RMSE | Policy R² | Policy Spearman | Baseline MAE / mean rows |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| K | H1 | 45.09 | 55.31 | 0.144 | 0.447 | 56.43 / 660.7 |
-| K | H2 | 52.10 | 60.95 | 0.123 | 0.347 | 62.06 / 655.0 |
-| K | H3 | 54.06 | 63.59 | 0.113 | 0.376 | 69.83 / 661.0 |
-| K | H0 | 17.45 | 25.04 | 0.648 | 0.485 | 24.60 / 620.0 |
-| QB | H1 | 47.38 | 75.03 | 0.547 | 0.653 | Unavailable |
-| RB | H1 | 36.43 | 58.06 | 0.503 | 0.669 | Unavailable |
-| TE | H1 | 30.44 | 48.67 | 0.581 | 0.700 | Unavailable |
-| WR | H1 | 32.52 | 49.27 | 0.601 | 0.692 | Unavailable |
-| QB | H2 | 45.11 | 73.77 | 0.507 | 0.567 | Unavailable |
-| RB | H2 | 36.27 | 58.65 | 0.433 | 0.585 | Unavailable |
-| TE | H2 | 30.46 | 50.02 | 0.542 | 0.619 | Unavailable |
-| WR | H2 | 32.89 | 52.30 | 0.513 | 0.602 | Unavailable |
-| QB | H3 | 46.32 | 75.45 | 0.452 | 0.545 | Unavailable |
-| RB | H3 | 33.05 | 57.40 | 0.348 | 0.493 | Unavailable |
-| TE | H3 | 28.48 | 50.63 | 0.481 | 0.576 | Unavailable |
-| WR | H3 | 29.01 | 48.28 | 0.494 | 0.556 | Unavailable |
-| QB | H0 | 21.79 | 36.65 | 0.709 | 0.700 | Unavailable |
-| RB | H0 | 17.62 | 29.88 | 0.661 | 0.750 | Unavailable |
-| TE | H0 | 14.84 | 26.85 | 0.676 | 0.767 | Unavailable |
-| WR | H0 | 15.63 | 26.92 | 0.688 | 0.770 | Unavailable |
-| D/ST | H1 | 26.20 | 32.78 | -0.043 | 0.234 | 42.60 / 558.2 |
-| D/ST | H2 | 25.65 | 31.91 | -0.114 | 0.189 | 44.57 / 556.0 |
-| D/ST | H3 | 26.12 | 32.38 | -0.094 | 0.090 | 44.87 / 553.1 |
-| D/ST | H0 | 16.40 | 22.29 | 0.676 | 0.264 | 24.99 / 528.0 |
+| Position | Horizon | Held-out origins | Snapshot rows | MAE policy / baseline | RMSE policy / baseline | Policy R² | Policy Spearman |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| D/ST | H0 | 2017-2025 | 4768 | 16.39 / 25.20 | 22.59 / 39.58 | 0.676 | 0.264 |
+| D/ST | H1 | 2018-2024 | 3936 | 26.15 / 41.87 | 33.04 / 56.43 | -0.043 | 0.234 |
+| D/ST | H2 | 2019-2023 | 2816 | 25.70 / 44.81 | 32.18 / 60.48 | -0.114 | 0.189 |
+| D/ST | H3 | 2020-2022 | 1696 | 26.17 / 43.20 | 32.44 / 55.21 | -0.094 | 0.090 |
+| K | H0 | 2017-2025 | 5674 | 17.50 / 25.11 | 25.19 / 39.35 | 0.648 | 0.485 |
+| K | H1 | 2018-2024 | 4782 | 44.96 / 53.95 | 55.38 / 73.51 | 0.144 | 0.447 |
+| K | H2 | 2019-2023 | 3476 | 51.74 / 58.91 | 60.69 / 78.74 | 0.123 | 0.347 |
+| K | H3 | 2020-2022 | 2288 | 53.86 / 64.35 | 63.52 / 86.53 | 0.113 | 0.376 |
+| QB | H0 | 2017-2025 | 14913 | 21.79 / 27.87 | 36.77 / 52.04 | 0.709 | 0.700 |
+| QB | H1 | 2018-2024 | 12425 | 47.27 / 66.40 | 75.06 / 105.70 | 0.547 | 0.653 |
+| QB | H2 | 2019-2023 | 9032 | 45.13 / 73.22 | 73.85 / 117.33 | 0.507 | 0.567 |
+| QB | H3 | 2020-2022 | 5516 | 46.33 / 79.80 | 75.48 / 126.71 | 0.452 | 0.545 |
+| RB | H0 | 2017-2025 | 26508 | 17.63 / 22.26 | 29.96 / 40.41 | 0.661 | 0.750 |
+| RB | H1 | 2018-2024 | 21961 | 36.39 / 50.98 | 58.08 / 79.04 | 0.503 | 0.669 |
+| RB | H2 | 2019-2023 | 15877 | 36.20 / 58.42 | 58.75 / 89.34 | 0.433 | 0.585 |
+| RB | H3 | 2020-2022 | 9825 | 33.07 / 65.16 | 57.67 / 99.12 | 0.348 | 0.493 |
+| TE | H0 | 2017-2025 | 23113 | 14.84 / 19.13 | 26.91 / 36.39 | 0.676 | 0.767 |
+| TE | H1 | 2018-2024 | 19335 | 30.32 / 42.48 | 48.66 / 67.31 | 0.581 | 0.700 |
+| TE | H2 | 2019-2023 | 13969 | 30.39 / 48.12 | 50.11 / 76.34 | 0.542 | 0.619 |
+| TE | H3 | 2020-2022 | 8544 | 28.47 / 52.93 | 50.71 / 83.81 | 0.481 | 0.576 |
+| WR | H0 | 2017-2025 | 41879 | 15.59 / 19.88 | 26.95 / 38.19 | 0.688 | 0.770 |
+| WR | H1 | 2018-2024 | 34972 | 32.35 / 45.73 | 49.22 / 72.30 | 0.601 | 0.692 |
+| WR | H2 | 2019-2023 | 25269 | 32.73 / 53.59 | 52.22 / 84.30 | 0.513 | 0.602 |
+| WR | H3 | 2020-2022 | 15561 | 28.97 / 57.98 | 48.28 / 89.24 | 0.494 | 0.556 |
 
-Future-season D/ST policy R² was negative for all three horizons and rank correlation fell to 0.09 at H3. The raw registry manifest holds exact feature lists, checksum identifiers, dependency versions and candidate metadata. [Warehouse and model evidence](warehouse-evidence.json)
+All 24 matched comparisons favored the policy on MAE and RMSE. Future-season D/ST policy R² was negative for all three horizons, and Spearman fell to 0.09 at H3. Phase 6 recomputed the summaries and reran model regression tests. It did not run a full-data retraining or independently replay interval calibration.
+
+Download the 'phase3-weekly-research' and 'weekly-validation' ZIP files from the linked Actions runs. Run 'python -m scripts.compare_phase6_model_folds docs/phase-6/warehouse-evidence.json offense.zip special-teams.zip' to reproduce the table's pooled errors and row counts. [Offensive evaluation archive](https://github.com/Sambradshaw19011/dynasty-decision-engine/actions/runs/46940590175) · [Special-teams evaluation archive](https://github.com/Sambradshaw19011/dynasty-decision-engine/actions/runs/46949855831) · [Machine-readable result](matched-model-folds.json) · [Registry and warehouse evidence](warehouse-evidence.json)

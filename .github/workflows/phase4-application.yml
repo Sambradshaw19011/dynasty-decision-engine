@@ -86,7 +86,7 @@ jobs:
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t dynasty-app-ci .
           container=$(docker run --rm -d -p 127.0.0.1:8080:8000 dynasty-app-ci)
           trap 'docker stop "$container"' EXIT
-          curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/api/health
+          curl --fail --silent --show-error --max-time 3 --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/api/health
           python -m scripts.smoke_phase6 http://127.0.0.1:8080
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,5 +1,6 @@
 """Lineup optimization and comparable player/pick trade evaluation."""
 from datetime import date
+from math import isfinite
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -8,6 +9,16 @@ from src.ml.valuation import LEAGUE_SLOTS,SPECIAL_SLOTS
 from .data import DataError, POSITIONS
 
 SLOTS = {**LEAGUE_SLOTS,**SPECIAL_SLOTS}
+
+def projected_ppg(projection):
+    """Use only an explicit published rate or a matching projection denominator."""
+    rate = projection.get("projected_points_per_game")
+    if rate is not None and isfinite(rate):
+        return float(rate)
+    points, games = projection.get("projected_points"), projection.get("projected_games")
+    if points is not None and games is not None and isfinite(points) and isfinite(games) and games > 0:
+        return float(points / games)
+    return None
 
 
 def optimize(assets, slots, horizon):
@@ -28,7 +39,8 @@ def optimize(assets, slots, horizon):
     for idx,chosen in zip(row,col):
         player=assets[chosen] if chosen<len(assets) else None
         starters.append({"slot":slots[idx],"asset_id":player["asset_id"] if player else None,
-                         "name":player["name"] if player else None,"points":float(-costs[idx,chosen]) if player else None})
+                         "name":player["name"] if player else None,"points":float(-costs[idx,chosen]) if player else None,
+                         "points_per_game":projected_ppg(player["projections"][horizon]) if player else None})
     return {"points":sum(s["points"] for s in starters if s["points"] is not None),"starters":starters,
             "filled":sum(s["asset_id"] is not None for s in starters),"slots":len(slots)}
 

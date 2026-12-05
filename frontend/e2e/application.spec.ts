@@ -53,7 +53,7 @@ test("scoring settings save and reopen in the same browser", async ({ page }) =>
   await page.getByLabel("Passing touchdowns").fill("6");
   await page.getByLabel("Tight end reception premium").fill("0.75");
   await page.getByRole("button", { name: "Save scoring settings" }).click();
-  await expect(page.getByRole("status")).toHaveText("Scoring settings saved in this browser.");
+  await expect(page.locator("main").getByRole("status")).toHaveText("Scoring settings saved in this browser.");
   await page.reload();
   await expect(page.getByLabel("Passing touchdowns")).toHaveValue("6");
   await expect(page.getByLabel("Tight end reception premium")).toHaveValue("0.75");
@@ -182,8 +182,8 @@ test("legacy analysis URLs remain usable", async ({ page }) => {
 test("read-only launch roster and multi-asset trade", async ({ page }) => {
   await page.goto("/league");
   await expect(page.getByRole("heading", { name: "Optimized lineup" })).toBeVisible();
-  await expect(page.getByText("Compatible with the published valuation profile")).toHaveCount(0);
-  await page.getByLabel("Forecast horizon").selectOption("1");
+  await expect(page.locator("main .notice").filter({ hasText: "Compatible with the published valuation profile" })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Year", exact: true }).selectOption({ index: 1 });
   await expect(page.getByRole("heading", { name: "Positional depth" })).toBeVisible();
   await page.getByRole("link", { name: "Trade Analyzer" }).click();
   const searchA = page.getByRole("combobox", { name: "A search" });
@@ -263,18 +263,15 @@ test("read-only launch roster and multi-asset trade", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: /roster impact/ }),
   ).toHaveCount(2);
-  const team = page.getByRole("combobox", { name: "Your team", exact: true });
   const partner = page.getByRole("combobox", { name: "Trade partner" });
-  const originalTeam = await team.inputValue();
-  const originalPartner = await partner.inputValue();
-  await page.getByRole("button", { name: "Swap teams and packages" }).click();
-  await expect(team).toHaveValue(originalPartner);
-  await expect(partner).toHaveValue(originalTeam);
+  await expect(page.getByRole("button", { name: /Swap teams and packages/ })).toHaveCount(0);
+  const contexts = page.locator(".trade-context h2");
+  await expect(contexts).toHaveCount(2);
+  const labels = await contexts.allTextContents();
+  expect(new Set(labels).size).toBe(2);
+  await partner.selectOption("0");
+  await expect(contexts).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /roster impact/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Analyze trade" })).toBeEnabled();
-  await page.getByRole("combobox", { name: "Trade partner" }).selectOption("0");
-  await expect(page.getByRole("heading", { name: /roster impact/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Analyze trade" })).toBeDisabled();
 });
 
 test("zero published values show a zero preview without dividing by zero", async ({ page }) => {
@@ -330,16 +327,94 @@ test("sortable rankings, ordered Sleeper slots and split settings", async ({ pag
   await page.getByLabel("Eligibility").selectOption("false");
   await expect(page.getByText("No assets match your filters.")).toBeVisible();
   await page.goto("/roster");
-  const actual = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Lineup slot" }) });
-  await expect(actual.locator("tbody tr").nth(1)).toContainText("SUPER_FLEX");
-  await expect(actual.locator("tbody tr").nth(1)).toContainText("Empty");
-  await expect(actual.locator("tbody tr").nth(3)).toContainText("DEF");
-  await expect(actual.locator("tbody tr").nth(4)).toContainText("BN");
+  await expect(page.getByRole("heading", { name: "Team Assets" })).toBeVisible();
+  const assets = page.getByRole("heading", { name: "Team Assets" }).locator("..");
+  const actual = assets.getByRole("table").first();
+  await expect(actual.locator("tbody tr").nth(1)).toContainText("K");
+  await expect(actual.locator("tbody tr").nth(2)).toContainText("DEF");
+  await expect(assets.getByRole("cell", { name: "Empty", exact: true })).toHaveCount(0);
+  await expect(assets.getByRole("heading", { name: "Bench" })).toBeVisible();
   await actual.getByRole("button", { name: "Asset", exact: true }).click();
   await page.getByRole("button", { name: "Reset to league order" }).click();
-  await expect(actual.locator("tbody tr").nth(1)).toContainText("SUPER_FLEX");
-  await expect(page.getByText("0/0 used; 0 available", { exact: false })).toHaveCount(2);
+  await expect(actual.locator("tbody tr").nth(1)).toContainText("K");
+  await expect(page.locator(".capacity-summary li").filter({ hasText: "Active roster" })).toContainText("3/4");
+  await expect(page.getByRole("columnheader", { name: "Points per game" })).toBeVisible();
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Active analytical publication" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Imported Sleeper league" })).toBeVisible();
+});
+
+test("publication and successful connection toasts dismiss without hiding settings", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/");
+  const summary = page.getByRole("status", { name: "Publication summary" });
+  const compat = page.getByRole("status", { name: "League compatibility" });
+  await expect(summary).toBeVisible();
+  await expect(compat).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss publication summary" }).click();
+  await expect(summary).toHaveCount(0);
+  const dismiss = page.getByRole("button", { name: "Dismiss league compatibility" });
+  await dismiss.focus();
+  await page.clock.fastForward(6000);
+  await expect(compat).toBeVisible();
+  await page.getByRole("link", { name: "Settings & Sources" }).focus();
+  await compat.hover();
+  await page.clock.fastForward(6000);
+  await expect(compat).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.clock.fastForward(6000);
+  await expect(compat).toHaveCount(0);
+  await page.getByRole("link", { name: "Settings & Sources" }).click();
+  await expect(page.getByText("Published fantasy assets", { exact: true })).toBeVisible();
+  await expect(compat).toHaveCount(0);
+});
+
+test("year selector follows a non-2026 publication", async ({ page }) => {
+  test.skip(live, "Overrides publication metadata for a deterministic future-year fixture.");
+  await page.route("**/api/profile", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.profile.season_id = 2031;
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/api/leagues/*/analysis?*", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.profile.season_id = 2031;
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/roster");
+  const year = page.getByRole("combobox", { name: "Year", exact: true });
+  await expect(year).toHaveValue("2031");
+  await year.selectOption("2034");
+  await expect(page.getByText(/2034 projected points/)).toBeVisible();
+});
+
+test("team assets retain unpriced players and picks and roster panels adapt to viewport", async ({ page }) => {
+  test.skip(live, "Overrides fixture roster coverage.");
+  await page.route("**/api/leagues/*/analysis?*", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const team = data.league.teams[0];
+    team.layout.bench.push("unknown-bench");
+    team.members.push({ source_id: "unknown-bench", name: "Unpriced bench player", mapping: "unmapped", position: "WR", status: "Bench", trade_value: null });
+    team.picks.push({ id: "unpriced-pick", year: 2032, round: 2, slot: null, original_roster_id: team.id, trade_value: null });
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/roster");
+  const strategy = page.getByRole("heading", { name: "Team strategy" }).locator("..");
+  const depth = page.getByRole("heading", { name: "Positional depth" }).locator("..");
+  const lineup = page.getByRole("heading", { name: "Optimized lineup" }).locator("..");
+  await expect(strategy.getByText("Advanced strategy is unavailable.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Reasons and coverage", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /Unpriced bench player/ })).toContainText("—");
+  await expect(page.getByRole("row", { name: /2032 2 Undetermined/ })).toContainText("—");
+  const desktop = await Promise.all([strategy.boundingBox(), depth.boundingBox(), lineup.boundingBox()]);
+  expect(desktop[0]!.y).toBeCloseTo(desktop[1]!.y, 0);
+  expect(desktop[2]!.width).toBeGreaterThan(desktop[0]!.width + desktop[1]!.width);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await Promise.all([strategy.boundingBox(), depth.boundingBox(), lineup.boundingBox()]);
+  expect(mobile[0]!.y).toBeLessThan(mobile[1]!.y);
+  expect(mobile[1]!.y).toBeLessThan(mobile[2]!.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

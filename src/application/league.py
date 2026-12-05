@@ -90,6 +90,7 @@ def roster_layout(roster, positions, settings):
     active = [p for p in dict.fromkeys(ids("players") + [p for p in starters or [] if p]) if p not in inactive]
     bench = [p for p in active if p not in starter_ids]
     start_positions = [slot for slot in positions if slot not in {"BN", "IR", "TX", "TAXI"}]
+    assigned = len(starter_ids - inactive) if starters is not None and len(starters) >= len(start_positions) else None
 
     def capacity(key, labels):
         configured = settings.get(key)
@@ -102,6 +103,7 @@ def roster_layout(roster, positions, settings):
         "ir": reserve, "taxi": taxi,
         "capacity": {
             "active": {"used": len(active), "total": len(start_positions) + positions.count("BN")},
+            "starting": {"used": assigned, "total": len(start_positions)},
             "bench": {"used": len(bench) if starters is not None and len(starters) == len(start_positions) else None,
                       "total": positions.count("BN")},
             "ir": {"used": len(reserve), "total": capacity("reserve_slots", {"IR"})},

@@ -171,6 +171,29 @@ nav a:hover {
   gap: 6px 20px;
   font-size: .875rem;
 }
+#app-toasts {
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  width: min(24rem, calc(100vw - 2rem));
+  display: grid;
+  gap: .5rem;
+  z-index: 12;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 3px 12px #17273a25;
+  pointer-events: auto;
+}
+.toast-success { border-inline-start: 4px solid var(--accent); }
+.toast button { padding: .2rem .55rem; }
 .sort-header {
   display: inline-flex;
   align-items: center;

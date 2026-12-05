@@ -9,6 +9,7 @@ import {
   type FormEvent,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import {
   BrowserRouter,
   Link,
@@ -97,7 +98,7 @@ type RosterLayout = {
   bench: string[];
   ir: string[];
   taxi: string[];
-  capacity: Record<"active" | "bench" | "ir" | "taxi", Capacity>;
+  capacity: Record<"active" | "starting" | "bench" | "ir" | "taxi", Capacity>;
 };
 type Team = { id: number; name: string; division_name: string | null; sleeper_record?: { wins: number; losses: number; ties: number } | null; members: Member[]; picks: OwnedPick[]; layout?: RosterLayout };
 type League = {
@@ -119,7 +120,7 @@ type Lineup = {
   slots: number;
   league_rank?: number | null;
   ranked_teams?: number;
-  starters: { slot: string; name: string | null; points: number | null }[];
+  starters: { slot: string; name: string | null; points: number | null; points_per_game?: number | null }[];
 };
 type Report = {
   team_id: number;
@@ -201,7 +202,7 @@ const pickName = (p: Pick) =>
       : "R" + p.round_number + " " + p.estimate,
   ].join(" ");
 const period = (year: number, h: number) =>
-  h === 0 ? "Rest of " + year : String(year + h);
+  String(year + h);
 const ageLabel = (birth: string | null | undefined, season: number) => {
   if (!birth || !/^\d{4}-\d{2}-\d{2}$/.test(birth)) return "";
   const age = season - Number(birth.slice(0, 4)) - Number(birth.slice(5) > "09-01");
@@ -575,8 +576,8 @@ function LeagueComparison({ data }: { data: LeagueResult }) {
       lineup.points, lineup.league_rank, lineup.filled, report.roster_value, report.draft_value];
   });
   return <Panel title="League comparison">
-    <label>Forecast horizon<select value={horizon} onChange={e => setHorizon(Number(e.target.value))}>
-      {[0, 1, 2, 3].map(i => <option value={i} key={i}>{period(data.profile.season_id, i)}</option>)}
+    <label>Year<select value={data.profile.season_id + horizon} onChange={e => setHorizon(Number(e.target.value) - data.profile.season_id)}>
+      {[0, 1, 2, 3].map(i => <option value={data.profile.season_id + i} key={i}>{period(data.profile.season_id, i)}</option>)}
     </select></label>
     <p>Rest-of-season points cover the remaining schedule. Rank is unavailable when the current publication cannot cover the full roster or lineup.</p>
     <Table heads={["Roster", ...(showDivision ? ["Division"] : []), "Starter points", "Rank", "Slots filled", "Roster value", "Draft capital"]}
@@ -600,6 +601,42 @@ function coverageRange(values: number[]) {
     ? `${values[0]}–${values[values.length - 1]}` : values.join(", ");
 }
 
+function NoticeToast({ label, children, success = false }: { label: string; children: ReactNode; success?: boolean }) {
+  const [visible, setVisible] = useState(true);
+  const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const remaining = useRef(5000);
+  useEffect(() => {
+    if (!visible || hover || focus) return;
+    const started = performance.now();
+    const timer = window.setTimeout(() => setVisible(false), remaining.current);
+    return () => {
+      window.clearTimeout(timer);
+      remaining.current = Math.max(0, remaining.current - (performance.now() - started));
+    };
+  }, [visible, hover, focus]);
+  if (!visible) return null;
+  const notification = <div className={"toast" + (success ? " toast-success" : "")}
+    onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+    onFocus={() => setFocus(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocus(false); }}>
+    <div role="status" aria-label={label}>{children}</div>
+    <button type="button" aria-label={"Dismiss " + label.toLowerCase()} onClick={() => setVisible(false)}>×</button>
+  </div>;
+  const container = document.getElementById("app-toasts");
+  return container ? createPortal(notification, container) : notification;
+}
+
+function PublicationCoverage({ data }: { data: Publication }) {
+  return <div className="publication-summary">
+      <span><strong>Published fantasy assets</strong> {data.counts.assets} (QB · RB · WR · TE · K · D/ST)</span>
+      <span><strong>Published draft coverage</strong> {data.profile.pick_status !== "current" ? data.profile.pick_status :
+        data.draft_coverage?.years.length ? <>
+          {coverageRange(data.draft_coverage.years)}; rounds {coverageRange(data.draft_coverage.rounds)}.
+          {" "}{[data.draft_coverage.exact && "Exact slots", data.draft_coverage.estimated && "estimated slots"].filter(Boolean).join(" and ")}.
+        </> : "Unavailable"}</span>
+  </div>;
+}
+
 function Dashboard() {
   const { profile, publication, id, league, scope } = useLeague();
   const { hash } = useLocation();
@@ -609,17 +646,13 @@ function Dashboard() {
   return <>
     <Heading title="League Overview" sub="Connect a Sleeper league to compare rosters and project the rest of its season." />
     <div id="connect-league"><Importer /></div>
-    {!publication || !profile.data ? <State {...profile} /> : <div className="notice publication-summary">
-      <span><strong>Published fantasy assets</strong> {profile.data.counts.assets} (QB · RB · WR · TE · K · D/ST)</span>
-      <span><strong>Published draft coverage</strong> {publication.pick_status !== "current" ? publication.pick_status :
-        profile.data.draft_coverage?.years.length ? <>
-          {coverageRange(profile.data.draft_coverage.years)}; rounds {coverageRange(profile.data.draft_coverage.rounds)}.
-          {" "}{[profile.data.draft_coverage.exact && "Exact slots", profile.data.draft_coverage.estimated && "estimated slots"].filter(Boolean).join(" and ")}.
-        </> : "Unavailable"}</span>
-    </div>}
+    {!publication || !profile.data ? <State {...profile} /> :
+      <NoticeToast key={publication.player_run_id + ":" + publication.pick_run_id} label="Publication summary">
+        <PublicationCoverage data={profile.data} />
+      </NoticeToast>}
     {!id ? <p>Connect a league to see its rosters and season outlook.</p> :
       !league.data ? <State {...league} /> : <>
-        <Compatibility league={league.data.league} />
+        {!league.data.league.compatible && <Compatibility league={league.data.league} />}
         {league.data.league.compatible && <>
           <OverviewSimulation key={scope} />
           <LeagueComparison data={league.data} />
@@ -1021,54 +1054,63 @@ function actualRosterRows(team: Team): RosterRow[] {
   const layout = team.layout;
   const members = new Map(team.members.map(member => [member.source_id, member]));
   const shown = new Set<string>();
-  function row(slot: string, key: string, id: string | null | undefined, status: string): RosterRow {
-    if (!id) return { key, slot, name: "", status };
-    if (shown.has(id)) return { key, slot, name: "", status: "Duplicate Sleeper assignment" };
+  const rows: RosterRow[] = [];
+  function add(slot: string, key: string, id: string, status: string) {
+    if (shown.has(id)) return;
     shown.add(id);
     const member = members.get(id);
-    return { key, slot, member, name: member?.name ?? id,
-      status: member ? status + (member.mapping === "priced" ? "" : " / " + member.mapping) : status + " / unmapped" };
+    rows.push({ key, slot, member, name: member?.name ?? id,
+      status: member ? status + (member.mapping === "priced" ? "" : " / " + member.mapping) : status + " / unmapped" });
   }
-  if (!layout) return team.members.map(m => row(m.position ?? "", m.source_id, m.source_id, m.status));
+  if (!layout) {
+    team.members.forEach(m => add(m.position ?? "", m.source_id, m.source_id, m.status));
+    return rows;
+  }
   const unavailable = layout.starters == null || layout.starters.length !== layout.starting_positions.length;
   const inactive = new Set([...layout.ir, ...layout.taxi]);
-  const rows = Array.from({ length: Math.max(layout.starting_positions.length, layout.starters?.length ?? 0) }, (_, i) => {
-    const id = layout.starters?.[i];
-    return id && inactive.has(id)
-      ? row(layout.starting_positions[i] ?? "", "starter-" + i, null, "Starter also listed on IR or taxi")
-      : row(layout.starting_positions[i] ?? "", "starter-" + i, id,
-        id ? "Starter" : id === null ? "Empty" : "Assignment unavailable");
+  layout.starters?.forEach((id, i) => {
+    if (id && !inactive.has(id)) add(layout.starting_positions[i] ?? "", "starter-" + i, id, "Starter");
   });
   const groups = [
-    { slot: "BN", ids: layout.bench, cap: layout.capacity.bench, label: unavailable ? "Assignment unconfirmed" : "Bench" },
-    { slot: "IR", ids: layout.ir, cap: layout.capacity.ir, label: "IR" },
-    { slot: "TX", ids: layout.taxi, cap: layout.capacity.taxi, label: "Taxi" },
+    { slot: "BN", ids: layout.bench, label: unavailable ? "Assignment unconfirmed" : "Bench" },
+    { slot: "IR", ids: layout.ir, label: "IR" },
+    { slot: "TX", ids: layout.taxi, label: "Taxi" },
   ];
   for (const group of groups) {
-    const size = Math.max(group.ids.length, group.cap.used == null ? 0 : group.cap.total ?? 0);
-    for (let i = 0; i < size; i++) rows.push(row(group.slot, group.slot + "-" + i, group.ids[i], group.ids[i] ? group.label : "Empty"));
+    group.ids.forEach((id, i) => add(group.slot, group.slot + "-" + i, id, group.label));
   }
   return rows;
 }
 
 function RosterAssets({ team }: { team: Team }) {
   const [order, setOrder] = useState<Sort | null>(null);
-  const rows = sortedRows(actualRosterRows(team), order, r =>
-    [r.slot || null, r.name || null, r.member?.position, r.status, r.member?.trade_value]);
-  return <Panel title="Roster assets">
-    <p>Actual Sleeper assignments in league slot order, followed by bench, IR and taxi.</p>
+  const occupied = actualRosterRows(team);
+  const groups = [
+    ["Active Roster", occupied.filter(row => row.key.startsWith("starter-") || (!team.layout && row.member?.status === "Starter"))],
+    ["Bench", occupied.filter(row => row.slot === "BN" || (!team.layout && row.member?.status === "Bench"))],
+    ["IR", occupied.filter(row => row.slot === "IR" || (!team.layout && row.member?.status === "IR"))],
+    ["Taxi", occupied.filter(row => row.slot === "TX" || (!team.layout && row.member?.status === "Taxi"))],
+  ] as const;
+  return <>
     {team.layout?.starters?.length !== team.layout?.starting_positions.length &&
       <p role="status">Sleeper did not supply a matching starter array. Unconfirmed assignments are marked below.</p>}
+    {occupied.some(row => row.member?.trade_value == null) && <p>Some roster assets have no published value. Their identities remain listed.</p>}
     {order && <button onClick={() => setOrder(null)}>Reset to league order</button>}
+    {groups.map(([label, entries]) => {
+      if (!entries.length) return null;
+      const rows = sortedRows(entries, order, r => [r.slot || null, r.name, r.member?.position, r.status, r.member?.trade_value]);
+      return <section key={label}><h3>{label}</h3>
     <Table heads={["Lineup slot", "Asset", "Position", "Status", "Value"]}
       sort={{ value: order, choose: column => setOrder(nextSort(order, column)), columns: [1, 2, 3, 4] }}>
       {rows.map(r => <tr key={r.key}>
         <td>{r.slot || "Unavailable"}</td>
-        <td>{r.member?.asset_id && r.member.mapping === "priced" ? <Link to={"/asset/" + r.member.asset_id}>{r.name}</Link> : r.name || "Unavailable"}</td>
+        <td>{r.member?.asset_id && r.member.mapping === "priced" ? <Link to={"/asset/" + r.member.asset_id}>{r.name}</Link> : r.name}</td>
         <td><Pos value={r.member?.position ?? null} /></td><td>{r.status}</td><td>{fmt(r.member?.trade_value)}</td>
       </tr>)}
     </Table>
-  </Panel>;
+      </section>;
+    })}
+  </>;
 }
 
 const strategyLabel = (value: string) => /^middle\s*\/\s*retool$/i.test(value) ? "Retooling" : value;
@@ -1098,12 +1140,12 @@ function LeaguePage() {
           <label>Roster<select value={selected} onChange={e => setRoster(Number(e.target.value))}>
             {d.league.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select></label>
-          {report && <label>Forecast horizon<select value={h} onChange={e => setHorizon(Number(e.target.value))}>
-            {[0, 1, 2, 3].map(i => <option value={i} key={i}>{period(d.profile.season_id, i)}</option>)}
+          {report && <label>Year<select value={d.profile.season_id + h} onChange={e => setHorizon(Number(e.target.value) - d.profile.season_id)}>
+            {[0, 1, 2, 3].map(i => <option value={d.profile.season_id + i} key={i}>{period(d.profile.season_id, i)}</option>)}
           </select></label>}
         </div>
         {team?.layout && <ul className="capacity-summary">
-          {([["active", "Active roster"], ["bench", "Bench"], ["ir", "IR"], ["taxi", "Taxi"]] as const).map(([key, label]) =>
+          {([["starting", "Active roster"], ["bench", "Bench"], ["ir", "IR"], ["taxi", "Taxi"]] as const).map(([key, label]) =>
             <li key={key}><strong>{label}</strong> {capacityLabel(team.layout!.capacity[key])}</li>)}
         </ul>}
         {report && lineup && <>
@@ -1117,48 +1159,51 @@ function LeaguePage() {
               note={<>Historical draft-capital valuation (proxy)
                 {report.unpriced_picks > 0 && <><br />{report.unpriced_picks} unpriced picks</>}</>} />
           </div>
+          <div className="grid">
           <Panel title="Team strategy">
             {strategy ? <>
               <p><strong>{strategyLabel(strategy.classification)}</strong>. {strategy.direction}</p>
-              <details><summary>Reasons and coverage</summary>
-                <p>{strategy.confidence}</p><ul>{strategy.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
-              </details>
+              <p>{strategy.confidence}</p><ul>{strategy.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
             </> : <p>Advanced strategy is unavailable. <Link to="/">Run the league simulation</Link> to calculate it.</p>}
           </Panel>
-          <div className="grid">
-            <Panel title="Optimized lineup">
-              <p>{period(d.profile.season_id, h)} projected points. The current-season projection covers remaining games.</p>
-              <Table heads={["Position", "Starter", "Points"]}>
-                {ordered.map((r, i) => <tr key={i}><td>{r.slot}</td><td>{r.name ?? "Unfilled"}</td><td>{fmt(r.points)}</td></tr>)}
-              </Table>
-            </Panel>
             <Panel title="Positional depth">
-              <p>Active roster counts valued players outside IR and taxi, including the bench. Best player above replacement compares projected points for the selected horizon.</p>
-              <Table heads={["Position", "Active roster", "Best player above replacement"]}>
+              <p>Depth includes valued starters and bench players outside IR and taxi. Best player above replacement compares projected points for the selected horizon.</p>
+              <Table heads={["Position", "Eligible active players", "Best player above replacement"]}>
                 {report.depth.map(r => <tr key={r.position}><td><Pos value={r.position} /></td>
                   <td>{r.active}</td><td>{fmt(r.replacement_gaps[h])}</td></tr>)}
               </Table>
             </Panel>
           </div>
+            <Panel title="Optimized lineup">
+              <p>{period(d.profile.season_id, h)} projected points. The current-season projection covers remaining games.</p>
+              <p>Points per game requires a published rate or projected games for that year. A dash means the publication provides no supported denominator.</p>
+              <Table heads={["Position", "Starter", "Projected points", "Points per game"]}>
+                {ordered.map((r, i) => <tr key={i}><td>{r.slot}</td><td>{r.name ?? "Unfilled"}</td><td>{fmt(r.points)}</td><td>{fmt(r.points_per_game)}</td></tr>)}
+              </Table>
+            </Panel>
           <Panel title="Roster age distribution">
             {missingBirthdates > 0 && <p>{missingBirthdates} valued players have no usable birth date.</p>}
             <Chart unit="Player count" data={Object.entries(report.age_distribution).map(([label, value]) => ({ label, value }))} />
           </Panel>
         </>}
-        {team && <div className="grid">
+        {team && <Panel title="Team Assets">
           <RosterAssets key={team.id} team={team} />
-          <Panel title="Owned draft picks">
+          <section><h3>Draft Picks</h3>
             {d.league.unknown_pick_ownership > 0 && <p>{d.league.unknown_pick_ownership} pick ownership records could not be reconciled.</p>}
-            <Table heads={["Year", "Round", "Slot", "Value"]}>
+            {team.picks.some(pick => pick.trade_value == null) && <p>
+              {d.profile.pick_status !== "current" ? "Pick publication is " + d.profile.pick_status + "." :
+                !d.league.compatible ? "Pick values are unavailable for this league's settings." : "Some picks have no matching published value."}
+            </p>}
+            {team.picks.length > 0 ? <Table heads={["Year", "Round", "Slot", "Original roster", "Value"]}>
               {team.picks.map(pick => <tr key={pick.id}>
                 <td>{pick.year}</td><td>{pick.round}</td><td>{pick.slot ?? "Undetermined"}</td>
-                <td>{pick.trade_value != null ? fmt(pick.trade_value) :
-                  d.profile.pick_status !== "current" ? "Publication " + d.profile.pick_status :
-                  !d.league.compatible ? "Incompatible league" : "No matching published value"}</td>
+                <td>{d.league.teams.find(owner => owner.id === pick.original_roster_id)?.name ??
+                  (pick.original_roster_id == null ? "Undetermined" : "Roster " + pick.original_roster_id)}</td>
+                <td>{fmt(pick.trade_value)}</td>
               </tr>)}
-            </Table>
-          </Panel>
-        </div>}
+            </Table> : <p>No owned picks were reported.</p>}
+          </section>
+        </Panel>}
       </Panel>}
   </>;
 }
@@ -1311,14 +1356,6 @@ function TradePage() {
     setLeft([]);
     setRight([]);
   }
-  function swap() {
-    invalidate();
-    setSelectedA(b);
-    if (b) setRoster(b);
-    setPartner(a);
-    setLeft(right);
-    setRight(left);
-  }
   function add(side: "left" | "right", leg: Leg) {
     invalidate();
     if ([...left, ...right].some(l => l.id === leg.id && l.kind === leg.kind)) {
@@ -1467,9 +1504,6 @@ function TradePage() {
         <div className="filters">
           <button className="primary" disabled={busy || !left.length || !right.length || !validBand}
             onClick={() => void submit(left, right, pickMethod, suggestion)}>{busy ? "Analyzing…" : "Analyze trade impact"}</button>
-          <button disabled={(!left.length && !right.length)} onClick={swap}>
-            {a || b ? "Swap teams and packages" : "Swap packages"}
-          </button>
           <button disabled={!left.length && !right.length} onClick={reset}>Reset package</button>
         </div>
       </div>
@@ -1560,7 +1594,8 @@ function TradePage() {
               ))}
             </Panel>
           )}
-      {compatible && teamA && <TradeContext teamId={a} />}
+      {pair ? <div className="grid trade-context"><TradeContext teamId={a} /><TradeContext teamId={b} /></div> :
+        result && <p>Select both teams to see their roster context.</p>}
     </>}
   </>;
 }
@@ -1645,6 +1680,7 @@ function Settings() {
         <>
           <div className="grid">
             <Panel title="Active analytical publication">
+              {d.data && <PublicationCoverage data={d.data} />}
               <p>
                 <ProfileLine profile={p} />
               </p>
@@ -1819,8 +1855,7 @@ function TradeSuggestions({ leagueId, rosterA, rosterB, bracket, seed, fairness,
 }
 
 function RecommendationImpact({ item, fairness }: { item: Suggestion; fairness: number }) {
-  return <section aria-label="Selected recommendation projections">
-    <h3>Selected recommendation projections</h3>
+  return <details><summary>Paired outcomes and asset risk</summary>
         <p>Value imbalance {percent(item.imbalance)} across a {percent(fairness/100)} tolerance.
           {" "}{item.trial_count} paired trials using seed {item.seed}.</p>
         <Table heads={["Team", "Sends", "Weekly points change", "Dynasty value change", "Strategy fit",
@@ -1848,7 +1883,7 @@ function RecommendationImpact({ item, fairness }: { item: Suggestion; fairness: 
           {" "}({leg.weekly_risk.injury_status} report). Volatility {fmt(leg.weekly_risk.volatility)}.
           {" "}Lower 80% interval endpoint {fmt(leg.weekly_risk.interval_80?.[0])}.
         </li>)}</ul>
-  </section>;
+  </details>;
 }
 function RecordDistributions({ rows }: { rows: SeasonTeam[] }) {
   const { roster, setRoster } = useLeague();
@@ -1958,7 +1993,7 @@ function TradeContext({ teamId }: { teamId: number }) {
   const { simulation, league } = useLeague();
   const report = simulation.data?.strategy.teams.find(row => row.team_id === teamId);
   const roster = league.data?.analysis.teams.find(row => row.team_id === teamId);
-  return <Panel title="Team context">
+  return <Panel title={(roster?.name ?? "Team") + " context"}>
     {!roster ? <p>Select a team to inspect its roster.</p> : <>
       <p><strong>{roster.name}</strong> · {report ? strategyLabel(report.classification) : "Advanced strategy unavailable"}</p>
       {!report && <><p>Starter rank this season: {roster.horizons[0].league_rank ?? "Unavailable"}.
@@ -2057,7 +2092,12 @@ function App() {
             </span>
           )}
         </div>
+        <div id="app-toasts" />
         <main id="main">
+          {league.data?.league.compatible && <NoticeToast key={scope} label="League compatibility" success>
+            <strong>{league.data.league.name} · {league.data.league.season}</strong>
+            <div>Compatible with the published valuation profile</div>
+          </NoticeToast>}
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/rankings" element={<Rankings />} />

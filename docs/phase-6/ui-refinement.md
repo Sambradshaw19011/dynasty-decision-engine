@@ -102,3 +102,20 @@ Baseline at `ae2bbdd` passed 129 Python tests and eight subtests, lint/typecheck
 The browser tests verify chronological pick ranges, sortable headers, positional empty markers, roster capacity, imported scoring compatibility, recommendation switching, and rejection of an obsolete analysis response. The fixtures use published-like synthetic slots and prices for screenshots. [Sleeper roster source](https://docs.sleeper.com/#getting-rosters-in-a-league)
 
 Final Playwright results were 11 passed with three live-only skips in fixture mode (22.0 s) and eight passed with six fixture-only skips in live mode (34.6 s). Lint, typecheck and production build passed. The two existing React Router directive warnings remain. The new JavaScript bundle measured 288.76 kB (92.01 kB gzip). The local Docker build and HTTP smoke passed with the existing startup retry. The screenshot index lists 18 refreshed fixture images.
+
+## Final presentation pass
+
+| Page | Acceptance coverage |
+| --- | --- |
+| League Overview | Publication and successful league compatibility are dismissible, nonmodal notifications. They expire after five seconds of idle time and pause on pointer hover or keyboard focus. Incompatible leagues retain persistent warnings. The Year selector uses publication years, and the current-year caption explains remaining-season points. |
+| Rankings, player details and trade comparisons | Forecast labels use the calendar years derived from the active publication. Existing ranking, valuation and forecasting calculations are preserved. |
+| Roster | Active roster counts distinct occupied Sleeper starting assignments. Bench, IR and Taxi have separate capacity indicators. Team strategy and depth are adjacent on desktop and stack on small screens. Optimized lineup spans the content width. |
+| Roster assets | Team Assets contains occupied starters in Sleeper order, then Bench, IR, Taxi and Draft Picks. Sorting can be reset. Unpriced and unmapped assets stay visible, and unknown pick slots read Undetermined. |
+| Trade Analyzer | Both selected teams have named strategy, depth and coverage panels. Independent selection and receiving-side ownership remain in the builder. Before/after roster impact contains the existing team results. Paired outcomes and asset risk moved into a disclosure in recommendation analysis. The swap control was removed. |
+| Settings & Sources | Publication counts and draft coverage remain available after the Overview notification expires. The imported league and analytical publication retain separate settings. |
+
+Optimized lineup displays a published expected points-per-game rate when supplied, or divides that year's projected total by a positive projected games count from the same projection. The active publication's season projection contract currently supplies totals only. The UI displays a dash and explains the missing coverage. Synthetic fixtures verify both supported rate sources, the remaining-season and future-season cases, special teams, and missing or zero games.
+
+The [screenshot index](#screenshots) links the 18 refreshed desktop and mobile fixture captures. The [SRS matrix](requirements-verification.md) records the affected requirements, and the [functional review](functional-review-pending.md) tracks the analytical decisions still pending.
+
+The final pass returned 133 Python tests and eight subtests passing. Frontend lint, type checking and the production build passed. Playwright passed 14 fixture tests with three live-only skips and nine live tests with eight fixture-only skips. The read-only live API test covered 858 published assets, 144 pick estimates and the configured league's lineup and trade analysis. The final bundle measured 290.77 kB (92.55 kB gzip) with the existing React Router directive warnings.

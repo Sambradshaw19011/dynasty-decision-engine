@@ -53,6 +53,8 @@ test("fixture season outlook, strategy and paired trades at desktop and mobile w
   expect(payload.roster_b).toBe(2);
   expect(payload.side_a.length).toBeGreaterThan(0);
   await expect(options.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Selected recommendation projections")).toHaveCount(0);
+  await page.getByText("Paired outcomes and asset risk", { exact: true }).click();
   await expect(page.getByRole("columnheader", { name: "Weekly points change" })).toBeVisible();
   release();
   await firstFinished;
@@ -62,7 +64,7 @@ test("fixture season outlook, strategy and paired trades at desktop and mobile w
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "test-results/screenshots/phase5-outlook-desktop.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("heading", { name: "Team context" })).toBeVisible();
+  await expect(page.locator(".trade-context h2")).toHaveCount(2);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "test-results/screenshots/phase5-outlook-mobile.png", fullPage: true });

@@ -41,3 +41,5 @@ The CSE 499 addendum in the supplied SRS v1.2 controls core/stretch priority whe
 | NFR-010 | Core | Documentation | README and this folder | Completion report links | PASS | Operator, user and course materials. |
 
 The [final UI checklist](ui-refinement.md#final-ui-checklist) adds evidence for FR-012/013 through slot-order and capacity metadata, FR-015/016 and FR-024 through package switching and stale-request tests, FR-022 through relocated distributions and methodology, and NFR-001/009 through sorting and responsive browser checks. These checks preserve the existing analytical scopes and acceptance statuses. [Pending functional review](functional-review-pending.md)
+
+The [final presentation pass](ui-refinement.md#final-presentation-pass) adds evidence for roster capacity and owned asset visibility (FR-012/013), both teams' context and roster impact (FR-015/016), recommendation detail preservation (FR-024), and keyboard, mobile and publication feedback workflows (NFR-001/009). Existing requirement statuses remain in effect. [Pending functional review](functional-review-pending.md)

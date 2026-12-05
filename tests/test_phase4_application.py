@@ -73,10 +73,24 @@ def test_roster_display_preserves_duplicate_slots_and_capacity_states():
     assert layout["capacity"]["ir"] == {"used": 1, "total": 0}
     assert layout["capacity"]["taxi"] == {"used": 1, "total": 0}
     assert layout["capacity"]["active"] == {"used": 4, "total": 5}
+    assert layout["capacity"]["starting"] == {"used": 3, "total": 4}
     missing = roster_layout({"players": ["1"]}, ["QB"], {})
     assert missing["starters"] is None
+    assert missing["capacity"]["starting"] == {"used": None, "total": 1}
     assert missing["capacity"]["bench"] == {"used": None, "total": 0}
     assert missing["capacity"]["ir"] == {"used": 0, "total": None}
+
+
+def test_starting_capacity_excludes_bench_and_reports_incomplete_assignments():
+    players = [str(player) for player in range(1, 21)]
+    positions = ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "FLEX", "SUPER_FLEX", "K", "DEF"] + ["BN"] * 9
+    layout = roster_layout({"players": players, "starters": players[:11]}, positions, {})
+    assert layout["capacity"]["starting"] == {"used": 11, "total": 11}
+    assert layout["capacity"]["bench"] == {"used": 9, "total": 9}
+    truncated = roster_layout({"players": players, "starters": players[:10]}, positions, {})
+    assert truncated["capacity"]["starting"] == {"used": None, "total": 11}
+    overfull = roster_layout({"players": players, "starters": players[:12]}, positions, {})
+    assert overfull["capacity"]["starting"] == {"used": 12, "total": 11}
 
 
 def test_api_import_and_trade(client):
@@ -139,6 +153,20 @@ def test_lineup_optimizer_matches_exhaustive_fixture_and_handles_empty():
     assert actual["points"]==best
     assert len({x["asset_id"] for x in actual["starters"]})==4
     assert optimize([],slots,0)["filled"]==0
+
+
+def test_optimized_lineup_ppg_uses_matching_horizon_and_optional_rates():
+    kicker, defense = [fixture_snapshot()["assets"][asset_id] for asset_id in IDS[4:6]]
+    kicker["projections"][0].update(projected_points=35, projected_games=5)
+    kicker["projections"][1].update(projected_points=120, projected_games=0)
+    defense["projections"][0].update(projected_points=40)
+    defense["projections"][1].update(projected_points=102, projected_games=17, projected_points_per_game=8)
+    slots = ["K", "D/ST", "QB"]
+    current = optimize([kicker, defense], slots, 0)
+    future = optimize([kicker, defense], slots, 1)
+    assert current["filled"] == future["filled"] == 2
+    assert [row["points_per_game"] for row in current["starters"]] == [7, None, None]
+    assert [row["points_per_game"] for row in future["starters"]] == [None, 8, None]
 
 
 def test_format_and_unknown_pick_order():

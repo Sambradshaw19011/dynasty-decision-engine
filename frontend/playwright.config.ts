@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 const live = process.env.PLAYWRIGHT_LIVE === "1";
 const python = process.env.PLAYWRIGHT_PYTHON || "python";
-const port = Number(process.env.PLAYWRIGHT_PORT || 8174);
+const port = Number(process.env.PLAYWRIGHT_PORT || 18774);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) {
   throw new Error("PLAYWRIGHT_PORT must be a port from 1024 to 65535");
 }

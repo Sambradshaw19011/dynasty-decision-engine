@@ -60,6 +60,51 @@ test("scoring settings save and reopen in the same browser", async ({ page }) =>
   await expect(page.getByLabel("Tight end reception premium")).toHaveValue("0.75");
 });
 
+test("configured league shows live players, all rosters and its three divisions", async ({ page }) => {
+  test.skip(!live || process.env.PLAYWRIGHT_PHASE5_LIVE !== "1", "Requires the configured live league.");
+  await page.goto("/rankings");
+  await page.getByLabel("Search assets").fill(" olave ");
+  await expect(page.getByRole("link", { name: "Chris Olave", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Chris Olave", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Chris Olave" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Historical fantasy scoring" })).toBeVisible();
+
+  await page.goto("/trade");
+  await page.getByLabel("A search").fill("olave");
+  await expect(page.getByLabel("A add asset").locator("option", { hasText: "Chris Olave" })).toHaveCount(1);
+  await page.getByLabel("A search").fill("zzzzzzzzzzzz");
+  await expect(page.getByText("No eligible assets match.")).toBeVisible();
+
+  await page.goto("/league");
+  await expect(page.getByRole("combobox", { name: "Roster", exact: true }).locator("option")).toHaveCount(12);
+  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Division" }) });
+  for (const division of ["East", "North", "West"]) {
+    await expect(table.getByRole("cell", { name: division, exact: true })).toHaveCount(4);
+  }
+});
+
+test("league IDs can be cleared and replaced in simulation and roster-aware trade", async ({ page }) => {
+  await page.route("**/api/leagues/1/**", (route) =>
+    route.fulfill({ status: 404, json: { error: { detail: "Sleeper league ID 1 was unavailable." } } }),
+  );
+  await page.goto("/outlook");
+  const id = page.getByLabel("Sleeper league ID");
+  await expect(id).toHaveValue(/^\d+$/);
+  await id.fill("");
+  await expect(id).toHaveValue("");
+  await id.fill("1");
+  await page.getByRole("button", { name: "Run simulation" }).click();
+  await expect(page.getByRole("alert")).toHaveText(/league ID 1 was unavailable/);
+
+  await page.goto("/trade");
+  await page.getByLabel("Roster-aware comparison").check();
+  await expect(id).toHaveValue(/^\d+$/);
+  await id.fill("");
+  await expect(id).toHaveValue("");
+  await id.fill("1");
+  await expect(page.getByRole("alert")).toHaveText(/league ID 1 was unavailable/);
+});
+
 test("read-only launch roster and multi-asset trade", async ({ page }) => {
   await page.goto("/league");
   await expect(

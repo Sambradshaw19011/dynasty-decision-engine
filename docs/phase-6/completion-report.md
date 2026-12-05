@@ -35,3 +35,11 @@ Overall acceptance remains open pending public deployment and additional evaluat
 Phase 6 recovered both historical evaluation archives and matched them to the three registered model checksums. Recalculated matched-fold MAE and RMSE favored the selection policy over the historical baseline at all four horizons for QB, RB, WR, TE, K and D/ST. Full-data retraining and independent interval calibration replay remain open. [Matched model metrics](matched-model-folds.json)
 
 The live scoring audit matched all 378 comparable player scores and 32 of 33 comparable D/ST scores within 0.01 points. A Cincinnati kickoff recovery accounts for the one-point difference. The corresponding core SRS check stays open. [Scoring evidence](data-validation.md)
+
+## Local application regression
+
+A leftover Playwright fixture worker occupied port 8174 and returned synthetic rankings and a two-roster fixture league. The real server was restored on port 8174. Playwright now defaults to port 18774.
+
+The season-outlook and roster-aware trade forms preserve an intentionally cleared Sleeper league ID. The league comparison lists division names supplied by Sleeper, and the asset picker reports when a loaded search has no eligible matches. The live checks verified Chris Olave in rankings and trade search, 12 rosters across East, North and West with four in each division, and an alternate Sleeper league import and roster view. The alternate league used a different season, and simulation returned the scoring publication incompatibility.
+
+Python passed 129 tests and eight subtests. Lint, typecheck, production build and the read-only live API smoke passed. Playwright passed seven fixture cases and seven live cases, with two mode-specific skips in each run.

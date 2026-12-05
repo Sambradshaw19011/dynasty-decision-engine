@@ -80,7 +80,7 @@ type Member = {
   status: string;
   trade_value: number | null;
 };
-type Team = { id: number; name: string; members: Member[]; picks: OwnedPick[] };
+type Team = { id: number; name: string; division_name: string | null; members: Member[]; picks: OwnedPick[] };
 type League = {
   id: string;
   name: string;
@@ -952,6 +952,8 @@ function LeaguePage() {
     selected = Number(params.get("roster")) || d?.league.teams[0]?.id;
   const team = d?.league.teams.find((t) => t.id === selected),
     report = d?.analysis.teams.find((t) => t.team_id === selected);
+  const divisions = new Map(d?.league.teams.map((t) => [t.id, t.division_name]));
+  const showDivision = [...divisions.values()].some(Boolean);
   return (
     <>
       <Heading
@@ -1038,7 +1040,7 @@ function LeaguePage() {
                   </Table>
                 </Panel>
                 <Panel title="League comparison">
-                  <Table heads={["Roster", "Starter points", "Rank"]}>
+                  <Table heads={["Roster", ...(showDivision ? ["Division"] : []), "Starter points", "Rank"]}>
                     {d.analysis.teams
                       .slice()
                       .sort(
@@ -1049,6 +1051,7 @@ function LeaguePage() {
                       .map((r) => (
                         <tr key={r.team_id}>
                           <td>{r.name}</td>
+                          {showDivision && <td>{divisions.get(r.team_id) || "—"}</td>}
                           <td>{fmt(r.horizons[h].points)}</td>
                           <td>{r.horizons[h].league_rank ?? "Incomplete"}</td>
                         </tr>
@@ -1197,6 +1200,11 @@ function Picker({
               String(p.draft_year) === (year || String(picks.data?.years[0])),
           )
           .map((p) => ({ kind, id: p.id, label: pickName(p) }));
+  const search = query.trim().toLowerCase();
+  const matches = team && search
+    ? options.filter((option) => option.label.toLowerCase().includes(search))
+    : options;
+  const loaded = Boolean(team || data.data || picks.data);
   return (
     <div className="picker">
       <div className="filters">
@@ -1267,19 +1275,14 @@ function Picker({
           }}
         >
           <option value="">Choose an asset</option>
-          {options
-            .filter(
-              (o) =>
-                !(team && query) ||
-                o.label.toLowerCase().includes(query.toLowerCase()),
-            )
-            .map((o) => (
+          {matches.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.label}
               </option>
             ))}
         </select>
       </label>
+      {loaded && !matches.length && <p role="status">No eligible assets match.</p>}
       {(data.error || picks.error) && (
         <p role="alert">{data.error || picks.error}</p>
       )}
@@ -1294,7 +1297,7 @@ function TradePage() {
   const profile = useData<{ profile: Profile }>("/profile");
   const p = profile.data?.profile;
   const [mode, M] = useState(Boolean(params.get("league"))),
-    [leagueId, L] = useState(params.get("league") || ""),
+    [leagueId, L] = useState<string | null>(params.get("league")),
     [a, A] = useState(0),
     [b, B] = useState(0),
     [band, F] = useState(10),
@@ -1307,9 +1310,10 @@ function TradePage() {
   const init = useData<{ asset: Asset }>(
     params.get("asset") ? "/assets/" + params.get("asset") : null,
   );
+  const currentLeague = leagueId ?? p?.league_id ?? "";
   const league = useData<LeagueResult>(
-    mode && (leagueId || p?.league_id)
-      ? "/leagues/" + (leagueId || p?.league_id) + "/analysis"
+    mode && /^[0-9]{1,25}$/.test(currentLeague)
+      ? "/leagues/" + currentLeague + "/analysis"
       : null,
   );
   const teams = league.data?.league.teams || [];
@@ -1350,7 +1354,7 @@ function TradePage() {
         fairness_band: band / 100,
         pick_method: pickMethod,
         ...(mode
-          ? { league_id: leagueId || p.league_id, roster_a: a, roster_b: b }
+          ? { league_id: currentLeague, roster_a: a, roster_b: b }
           : {}),
       });
       Result(out.result);
@@ -1410,7 +1414,8 @@ function TradePage() {
                 <label>
                   Sleeper league ID
                   <input
-                    value={leagueId || p.league_id}
+                    value={currentLeague}
+                    inputMode="numeric"
                     onChange={(e) => {
                       L(e.target.value);
                       A(0);
@@ -1855,7 +1860,7 @@ function TradeSuggestions({ leagueId, rosterA, rosterB, bracket, seed, fairness 
 function SeasonOutlook() {
   const [params] = useSearchParams();
   const profile = useData<{ profile: Profile }>("/profile");
-  const [league, setLeague] = useState(params.get("league") || "");
+  const [league, setLeague] = useState<string | null>(params.get("league"));
   const [trials, setTrials] = useState("5000");
   const [seed, setSeed] = useState("42");
   const [bracket, setBracket] = useState("unconfirmed");
@@ -1866,7 +1871,7 @@ function SeasonOutlook() {
   const [fairness, setFairness] = useState(10);
   const data = useData<Outlook>(selection?.path || null);
   const d = data.data;
-  const currentLeague = league || profile.data?.profile.league_id || "";
+  const currentLeague = league ?? profile.data?.profile.league_id ?? "";
   const reports = d?.strategy.teams || [];
   const report = reports.find(row => row.team_id === team) || reports[0];
   const selectedOdds = d?.simulation.teams.find(row => row.team_id === report?.team_id);
@@ -1886,7 +1891,7 @@ function SeasonOutlook() {
           setSelection({ league: currentLeague, seed, bracket, path });
         }
       }}>
-        <label>Sleeper league ID<input required pattern="[0-9]{1,25}" value={currentLeague}
+        <label>Sleeper league ID<input required inputMode="numeric" pattern="[0-9]{1,25}" value={currentLeague}
           onChange={e => setLeague(e.target.value)} /></label>
         <label>Trials<input type="number" min="100" max="5000" required value={trials}
           onChange={e => setTrials(e.target.value)} /></label>

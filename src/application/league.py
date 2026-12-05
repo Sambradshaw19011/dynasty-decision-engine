@@ -99,6 +99,7 @@ def league_data(source, warehouse, league_id, snapshot):
     picks,unknown_owners=owned_picks([r["roster_id"] for r in raw],min(8,int(league["settings"].get("draft_rounds",0))),
         int(league["season"]),trades,drafts,snapshot["picks"],not mismatch)
     teams=[]
+    league_metadata = league.get("metadata") or {}
     for roster in raw:
         rid=roster["roster_id"]
         members=[]
@@ -115,10 +116,16 @@ def league_data(source, warehouse, league_id, snapshot):
                 position=item["position"] if item else None,
                 trade_value=item["trade_value"] if item and item["trade_eligible"] and not mismatch else None))
         standing = roster.get("settings") or {}
+        division = standing.get("division")
+        division_name = (
+            league_metadata.get(f"division_{division}") or f"Division {division}"
+            if division and league["settings"].get("divisions") else None
+        )
         record = {field: standing[field] for field in ("wins", "losses", "ties")
                   if isinstance(standing.get(field), int)}
         teams.append(dict(id=rid,name=users.get(roster.get("owner_id")) or f"Roster {rid}",members=members,picks=picks[rid],
-                          sleeper_record=record if len(record)==3 else None, division=standing.get("division")))
+                          sleeper_record=record if len(record)==3 else None, division=division,
+                          division_name=division_name))
     return {"id":league_id,"name":league.get("name") or "Sleeper league","season":int(league["season"]),
             "compatible":not mismatch,"differences":mismatch,"teams":teams,"unknown_pick_ownership":unknown_owners,
             "drafts":[{"year":d.get("season"),"status":d.get("status"),"type":d.get("type")} for d in drafts]}

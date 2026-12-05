@@ -44,6 +44,10 @@ def test_api_import_and_trade(client):
     imported=client.post("/api/leagues/import",json={"username":"fixture"})
     assert imported.json()["items"][0]["id"]=="100"
     assert client.post("/api/leagues/import",json={"username":"x","league_id":"12"}).status_code==422
+    assert client.post("/api/leagues/import",json={"league_id":"100"}).status_code==200
+    mismatch = client.post("/api/leagues/import",json={"league_id":"100","season":2025})
+    assert mismatch.status_code == 422
+    assert mismatch.json()["error"]["code"] == "league_season_mismatch"
     roster=client.get("/api/leagues/100/analysis").json()
     assert roster["league"]["compatible"]
     assert len(roster["analysis"]["teams"])==2

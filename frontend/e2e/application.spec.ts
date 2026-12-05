@@ -49,6 +49,17 @@ test("publication, rankings, history and pick curve", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("scoring settings save and reopen in the same browser", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByLabel("Passing touchdowns").fill("6");
+  await page.getByLabel("Tight end reception premium").fill("0.75");
+  await page.getByRole("button", { name: "Save scoring settings" }).click();
+  await expect(page.getByRole("status")).toHaveText("Scoring settings saved in this browser.");
+  await page.reload();
+  await expect(page.getByLabel("Passing touchdowns")).toHaveValue("6");
+  await expect(page.getByLabel("Tight end reception premium")).toHaveValue("0.75");
+});
+
 test("read-only launch roster and multi-asset trade", async ({ page }) => {
   await page.goto("/league");
   await expect(

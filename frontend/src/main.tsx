@@ -359,7 +359,7 @@ function Importer({ active }: { active: string }) {
     try {
       const response = await api<{ items: typeof choices }>("/leagues/import", {
         [mode]: input.trim(),
-        ...(season ? { season: Number(season) } : {}),
+        ...(mode === "username" && season ? { season: Number(season) } : {}),
       });
       show(response.items);
       if (!response.items.length)
@@ -1590,6 +1590,72 @@ function TradePage() {
     </>
   );
 }
+const editableScoringRules = {
+  pass_yd: "Passing yards",
+  pass_td: "Passing touchdowns",
+  pass_int: "Interceptions thrown",
+  rush_yd: "Rushing yards",
+  rush_td: "Rushing touchdowns",
+  rec: "Receptions",
+  rec_yd: "Receiving yards",
+  rec_td: "Receiving touchdowns",
+  fum_lost: "Fumbles lost",
+  bonus_rec_te: "Tight end reception premium",
+};
+
+function ScoringSettings({ profile }: { profile: Profile }) {
+  const key = `dynasty.scoring.${profile.scoring_settings_id}`;
+  const [saved, setSaved] = useState<Record<string, number>>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(key) ?? "null");
+      if (stored && Object.keys(editableScoringRules).every((rule) => Number.isFinite(stored[rule]))) {
+        return stored;
+      }
+    } catch {
+      // A corrupt or inaccessible browser preference falls back to the published profile.
+    }
+    return profile.scoring;
+  });
+  const [status, setStatus] = useState("");
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const rules = { ...profile.scoring };
+    for (const rule of Object.keys(editableScoringRules)) {
+      const value = Number(fields.get(rule));
+      if (!Number.isFinite(value)) {
+        setStatus("Enter a finite number for each scoring rule.");
+        return;
+      }
+      rules[rule] = value;
+    }
+    try {
+      localStorage.setItem(key, JSON.stringify(rules));
+      setSaved(rules);
+      setStatus("Scoring settings saved in this browser.");
+    } catch {
+      setStatus("This browser could not save the scoring settings.");
+    }
+  }
+
+  return (
+    <Panel title="Saved scoring settings">
+      <p>Start with the published profile and save your league's point coefficients in this browser. Rankings, forecasts and trades use the warehouse publication's scoring rules.</p>
+      <form className="filters" onSubmit={save}>
+        {Object.entries(editableScoringRules).map(([rule, label]) => (
+          <label key={rule}>
+            {label}
+            <input name={rule} type="number" step="any" required defaultValue={saved[rule] ?? 0} />
+          </label>
+        ))}
+        <button className="primary">Save scoring settings</button>
+      </form>
+      {status && <p role="status">{status}</p>}
+    </Panel>
+  );
+}
+
 function Settings() {
   const d = useData<{ profile: Profile }>("/profile");
   const p = d.data?.profile;
@@ -1638,6 +1704,7 @@ function Settings() {
               ))}
             </Panel>
           </div>
+          <ScoringSettings key={p.scoring_settings_id} profile={p} />
           <Panel title="Methodology">
             <p>
               Player values use projected points over replacement with

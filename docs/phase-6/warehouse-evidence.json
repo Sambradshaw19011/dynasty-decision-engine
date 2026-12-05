@@ -1,0 +1,3364 @@
+{
+  "publication": {
+    "season": 2026,
+    "cutoff_week": 12,
+    "published_at": "2026-12-02T19:29:49.297162+00:00",
+    "player_run": "6067857b-46a0-4986-af97-48481674d0a4",
+    "scoring_settings_id": "94c2c6c0-251b-4ca2-9086-af6927d5bdc6",
+    "asset_positions": {
+      "WR": 310,
+      "QB": 107,
+      "D/ST": 32,
+      "TE": 183,
+      "K": 38,
+      "RB": 188
+    },
+    "pick_count": 144,
+    "models": [
+      {
+        "model_version": "28ae93d2eff58a47994e26d3651f18dd796565fcc3311252a0ee7e50f2b37a82",
+        "training_through": 2025,
+        "artifact_path": "phase3/weekly-models/28ae93d2eff58a47994e26d3651f18dd796565fcc3311252a0ee7e50f2b37a82.joblib",
+        "manifest": {
+          "sha256": "28ae93d2eff58a47994e26d3651f18dd796565fcc3311252a0ee7e50f2b37a82",
+          "features": [
+            "points_to_date",
+            "ppg",
+            "observed_games",
+            "ppg_std",
+            "last3_ppg",
+            "fg_att_recent3",
+            "fg_made_recent3",
+            "fg_missed_recent3",
+            "fg_blocked_recent3",
+            "pat_att_recent3",
+            "pat_made_recent3",
+            "pat_missed_recent3",
+            "fg_made_0_19_recent3",
+            "fg_made_20_29_recent3",
+            "fg_made_30_39_recent3",
+            "fg_made_40_49_recent3",
+            "fg_made_50_plus_recent3",
+            "fg_missed_0_19_recent3",
+            "fg_missed_20_29_recent3",
+            "fg_missed_30_39_recent3",
+            "fg_missed_40_49_recent3",
+            "fg_missed_50_plus_recent3",
+            "last5_ppg",
+            "last8_ppg",
+            "fg_att_per_game",
+            "fg_made_per_game",
+            "fg_missed_per_game",
+            "fg_blocked_per_game",
+            "pat_att_per_game",
+            "pat_made_per_game",
+            "pat_missed_per_game",
+            "fg_made_0_19_per_game",
+            "fg_made_20_29_per_game",
+            "fg_made_30_39_per_game",
+            "fg_made_40_49_per_game",
+            "fg_made_50_plus_per_game",
+            "fg_missed_0_19_per_game",
+            "fg_missed_20_29_per_game",
+            "fg_missed_30_39_per_game",
+            "fg_missed_40_49_per_game",
+            "fg_missed_50_plus_per_game",
+            "season_fg_accuracy",
+            "season_pat_accuracy",
+            "recent3_fg_accuracy",
+            "recent3_pat_accuracy",
+            "weeks_since_score",
+            "position",
+            "roster_available",
+            "team_points_per_game",
+            "remaining_team_games",
+            "position_competitors",
+            "teams_rostered_to_date",
+            "remaining_opponent_ppg",
+            "draft_round",
+            "draft_pick",
+            "age",
+            "experience",
+            "injury_report_weeks",
+            "reported_out_weeks",
+            "cutoff_week",
+            "remaining_weeks",
+            "prior_points",
+            "prior_2_points",
+            "prior_3_points",
+            "prior_season_fg_accuracy",
+            "prior_season_pat_accuracy",
+            "prior_points_change"
+          ],
+          "positions": [
+            "K"
+          ],
+          "selection": {
+            "future_1/K": "boosting",
+            "future_2/K": "two_stage",
+            "future_3/K": "ridge",
+            "remaining_points/K": "boosting"
+          },
+          "asset_type": "player",
+          "dependencies": {
+            "numpy": "2.2.6",
+            "scipy": "1.15.3",
+            "joblib": "1.5.2",
+            "pandas": "2.3.3",
+            "scikit-learn": "1.7.2"
+          },
+          "model_version": "28ae93d2eff58a47994e26d3651f18dd796565fcc3311252a0ee7e50f2b37a82",
+          "holdout_metrics": [
+            {
+              "r2": 0.1443627341,
+              "mae": 45.0943654698,
+              "bias": 3.1204979359,
+              "rmse": 55.314635096,
+              "target": "future_1",
+              "position": "K",
+              "spearman": 0.4474744438,
+              "starter_mae": 48.1451142013,
+              "top_k_overlap": 0.4993386243
+            },
+            {
+              "r2": 0.1234320055,
+              "mae": 52.0971523626,
+              "bias": -4.4675455123,
+              "rmse": 60.9459604563,
+              "target": "future_2",
+              "position": "K",
+              "spearman": 0.3469497346,
+              "starter_mae": 64.9194511553,
+              "top_k_overlap": 0.495043573
+            },
+            {
+              "r2": 0.1128965981,
+              "mae": 54.0571389176,
+              "bias": -2.5447938234,
+              "rmse": 63.5864089085,
+              "target": "future_3",
+              "position": "K",
+              "spearman": 0.3757610105,
+              "starter_mae": 75.0599696605,
+              "top_k_overlap": 0.4424473493
+            },
+            {
+              "r2": 0.6478812777,
+              "mae": 17.447506374,
+              "bias": -0.305740619,
+              "rmse": 25.0388981596,
+              "target": "remaining_points",
+              "position": "K",
+              "spearman": 0.48524032,
+              "starter_mae": 21.3602373765,
+              "top_k_overlap": 0.4496527778
+            }
+          ],
+          "training_through": 2025,
+          "candidate_metrics": [
+            {
+              "n": 660.6666666667,
+              "mae": 56.4252454387,
+              "model": "baseline",
+              "target": "future_1",
+              "position": "K"
+            },
+            {
+              "n": 660.6666666667,
+              "mae": 46.0316444543,
+              "model": "boosting",
+              "target": "future_1",
+              "position": "K"
+            },
+            {
+              "n": 683.1428571429,
+              "mae": 45.0943654698,
+              "model": "policy",
+              "target": "future_1",
+              "position": "K"
+            },
+            {
+              "n": 660.6666666667,
+              "mae": 49.0195863374,
+              "model": "prior",
+              "target": "future_1",
+              "position": "K"
+            },
+            {
+              "n": 660.6666666667,
+              "mae": 60.6972350207,
+              "model": "recent",
+              "target": "future_1",
+              "position": "K"
+            },
+            {
+              "n": 660.6666666667,
+              "mae": 46.2475288096,
+              "model": "ridge",
+              "target": "future_1",
+              "position": "K"
+            },
+            {
+              "n": 660.6666666667,
+              "mae": 46.6662193093,
+              "model": "two_stage",
+              "target": "future_1",
+              "position": "K"
+            },
+            {
+              "n": 660.6666666667,
+              "mae": 47.7352294574,
+              "model": "weighted",
+              "target": "future_1",
+              "position": "K"
+            },
+            {
+              "n": 655.0,
+              "mae": 62.0596737433,
+              "model": "baseline",
+              "target": "future_2",
+              "position": "K"
+            },
+            {
+              "n": 655.0,
+              "mae": 53.2022715337,
+              "model": "boosting",
+              "target": "future_2",
+              "position": "K"
+            },
+            {
+              "n": 695.2,
+              "mae": 52.0971523626,
+              "model": "policy",
+              "target": "future_2",
+              "position": "K"
+            },
+            {
+              "n": 655.0,
+              "mae": 57.331279863,
+              "model": "prior",
+              "target": "future_2",
+              "position": "K"
+            },
+            {
+              "n": 655.0,
+              "mae": 65.8733924722,
+              "model": "recent",
+              "target": "future_2",
+              "position": "K"
+            },
+            {
+              "n": 655.0,
+              "mae": 50.4690818772,
+              "model": "ridge",
+              "target": "future_2",
+              "position": "K"
+            },
+            {
+              "n": 655.0,
+              "mae": 50.1834426094,
+              "model": "two_stage",
+              "target": "future_2",
+              "position": "K"
+            },
+            {
+              "n": 655.0,
+              "mae": 55.7842073882,
+              "model": "weighted",
+              "target": "future_2",
+              "position": "K"
+            },
+            {
+              "n": 661.0,
+              "mae": 69.8259271679,
+              "model": "baseline",
+              "target": "future_3",
+              "position": "K"
+            },
+            {
+              "n": 661.0,
+              "mae": 60.3712362479,
+              "model": "boosting",
+              "target": "future_3",
+              "position": "K"
+            },
+            {
+              "n": 762.6666666667,
+              "mae": 54.0571389176,
+              "model": "policy",
+              "target": "future_3",
+              "position": "K"
+            },
+            {
+              "n": 661.0,
+              "mae": 62.0767570015,
+              "model": "prior",
+              "target": "future_3",
+              "position": "K"
+            },
+            {
+              "n": 661.0,
+              "mae": 72.545871308,
+              "model": "recent",
+              "target": "future_3",
+              "position": "K"
+            },
+            {
+              "n": 661.0,
+              "mae": 56.3174311977,
+              "model": "ridge",
+              "target": "future_3",
+              "position": "K"
+            },
+            {
+              "n": 661.0,
+              "mae": 56.9562370713,
+              "model": "two_stage",
+              "target": "future_3",
+              "position": "K"
+            },
+            {
+              "n": 661.0,
+              "mae": 61.1202634638,
+              "model": "weighted",
+              "target": "future_3",
+              "position": "K"
+            },
+            {
+              "n": 620.0,
+              "mae": 24.5998710715,
+              "model": "baseline",
+              "target": "remaining_points",
+              "position": "K"
+            },
+            {
+              "n": 620.0,
+              "mae": 17.2072607631,
+              "model": "boosting",
+              "target": "remaining_points",
+              "position": "K"
+            },
+            {
+              "n": 630.4444444444,
+              "mae": 17.447506374,
+              "model": "policy",
+              "target": "remaining_points",
+              "position": "K"
+            },
+            {
+              "n": 620.0,
+              "mae": 22.0702731588,
+              "model": "prior",
+              "target": "remaining_points",
+              "position": "K"
+            },
+            {
+              "n": 620.0,
+              "mae": 26.4674008382,
+              "model": "recent",
+              "target": "remaining_points",
+              "position": "K"
+            },
+            {
+              "n": 620.0,
+              "mae": 17.7960817149,
+              "model": "ridge",
+              "target": "remaining_points",
+              "position": "K"
+            },
+            {
+              "n": 620.0,
+              "mae": 17.5971804845,
+              "model": "two_stage",
+              "target": "remaining_points",
+              "position": "K"
+            },
+            {
+              "n": 620.0,
+              "mae": 20.6279794896,
+              "model": "weighted",
+              "target": "remaining_points",
+              "position": "K"
+            }
+          ],
+          "scoring_settings_id": "94c2c6c0-251b-4ca2-9086-af6927d5bdc6"
+        },
+        "storage_sha256_verified": true
+      },
+      {
+        "model_version": "438d67bebb78cf9e859b353bde21939178686d9f6cfe3fb7a359940a0c140736",
+        "training_through": 2025,
+        "artifact_path": "phase3/weekly-models/438d67bebb78cf9e859b353bde21939178686d9f6cfe3fb7a359940a0c140736.joblib",
+        "manifest": {
+          "sha256": "438d67bebb78cf9e859b353bde21939178686d9f6cfe3fb7a359940a0c140736",
+          "features": [
+            "points_to_date",
+            "ppg",
+            "observed_games",
+            "ppg_std",
+            "last3_ppg",
+            "attempts_recent3",
+            "carries_recent3",
+            "targets_recent3",
+            "passing_yards_recent3",
+            "rushing_yards_recent3",
+            "receiving_yards_recent3",
+            "receptions_recent3",
+            "completions_recent3",
+            "passing_tds_recent3",
+            "passing_interceptions_recent3",
+            "rushing_tds_recent3",
+            "receiving_tds_recent3",
+            "passing_epa_recent3",
+            "rushing_epa_recent3",
+            "receiving_epa_recent3",
+            "target_share_recent3",
+            "air_yards_share_recent3",
+            "wopr_recent3",
+            "last5_ppg",
+            "last8_ppg",
+            "attempts_per_game",
+            "carries_per_game",
+            "targets_per_game",
+            "passing_yards_per_game",
+            "rushing_yards_per_game",
+            "receiving_yards_per_game",
+            "receptions_per_game",
+            "completions_per_game",
+            "passing_tds_per_game",
+            "passing_interceptions_per_game",
+            "rushing_tds_per_game",
+            "receiving_tds_per_game",
+            "passing_epa_per_game",
+            "rushing_epa_per_game",
+            "receiving_epa_per_game",
+            "target_share_per_game",
+            "air_yards_share_per_game",
+            "wopr_per_game",
+            "yards_per_attempt",
+            "yards_per_carry",
+            "yards_per_target",
+            "catch_rate",
+            "weeks_since_score",
+            "position",
+            "roster_available",
+            "team_points_per_game",
+            "remaining_team_games",
+            "position_competitors",
+            "draft_round",
+            "draft_pick",
+            "age",
+            "experience",
+            "injury_report_weeks",
+            "reported_out_weeks",
+            "cutoff_week",
+            "remaining_weeks",
+            "prior_points",
+            "prior_2_points",
+            "prior_3_points",
+            "prior_points_change"
+          ],
+          "selection": {
+            "future_1/QB": "two_stage",
+            "future_1/RB": "two_stage",
+            "future_1/TE": "two_stage",
+            "future_1/WR": "two_stage",
+            "future_2/QB": "two_stage",
+            "future_2/RB": "two_stage",
+            "future_2/TE": "two_stage",
+            "future_2/WR": "two_stage",
+            "future_3/QB": "two_stage",
+            "future_3/RB": "two_stage",
+            "future_3/TE": "two_stage",
+            "future_3/WR": "two_stage",
+            "remaining_points/QB": "boosting",
+            "remaining_points/RB": "boosting",
+            "remaining_points/TE": "boosting",
+            "remaining_points/WR": "boosting"
+          },
+          "dependencies": {
+            "numpy": "2.2.6",
+            "scipy": "1.15.3",
+            "joblib": "1.5.2",
+            "pandas": "2.3.3",
+            "scikit-learn": "1.7.2"
+          },
+          "model_version": "438d67bebb78cf9e859b353bde21939178686d9f6cfe3fb7a359940a0c140736",
+          "holdout_metrics": [
+            {
+              "r2": 0.5470340005,
+              "mae": 47.3849866755,
+              "bias": -4.4093016994,
+              "rmse": 75.0263256343,
+              "target": "future_1",
+              "position": "QB",
+              "spearman": 0.653079087,
+              "starter_mae": 120.972424732,
+              "top_k_overlap": 0.5301898537
+            },
+            {
+              "r2": 0.5027080341,
+              "mae": 36.4290103671,
+              "bias": -6.4661823628,
+              "rmse": 58.0587804026,
+              "target": "future_1",
+              "position": "RB",
+              "spearman": 0.6690120815,
+              "starter_mae": 105.8815279033,
+              "top_k_overlap": 0.6133286648
+            },
+            {
+              "r2": 0.5807959146,
+              "mae": 30.4447083731,
+              "bias": -5.3007060614,
+              "rmse": 48.6676608733,
+              "target": "future_1",
+              "position": "TE",
+              "spearman": 0.699739772,
+              "starter_mae": 104.8128107531,
+              "top_k_overlap": 0.5263772176
+            },
+            {
+              "r2": 0.6010157906,
+              "mae": 32.5188219361,
+              "bias": -0.4167865871,
+              "rmse": 49.2705001337,
+              "target": "future_1",
+              "position": "WR",
+              "spearman": 0.6919971738,
+              "starter_mae": 78.0543445441,
+              "top_k_overlap": 0.6560068472
+            },
+            {
+              "r2": 0.5072817182,
+              "mae": 45.110377377,
+              "bias": -1.5419888566,
+              "rmse": 73.7675793582,
+              "target": "future_2",
+              "position": "QB",
+              "spearman": 0.5667679341,
+              "starter_mae": 121.6942737916,
+              "top_k_overlap": 0.5755991285
+            },
+            {
+              "r2": 0.4331478346,
+              "mae": 36.2673548675,
+              "bias": -6.7061107594,
+              "rmse": 58.6537664415,
+              "target": "future_2",
+              "position": "RB",
+              "spearman": 0.5849439004,
+              "starter_mae": 117.6652896578,
+              "top_k_overlap": 0.5928649237
+            },
+            {
+              "r2": 0.54152622,
+              "mae": 30.4635552207,
+              "bias": -5.7244769966,
+              "rmse": 50.0168106191,
+              "target": "future_2",
+              "position": "TE",
+              "spearman": 0.6187489803,
+              "starter_mae": 120.0671617617,
+              "top_k_overlap": 0.5251633987
+            },
+            {
+              "r2": 0.512666665,
+              "mae": 32.8945350696,
+              "bias": -3.6085386401,
+              "rmse": 52.2955914538,
+              "target": "future_2",
+              "position": "WR",
+              "spearman": 0.6019943253,
+              "starter_mae": 97.7679822742,
+              "top_k_overlap": 0.6283769063
+            },
+            {
+              "r2": 0.4515965517,
+              "mae": 46.3181538211,
+              "bias": -0.1268741318,
+              "rmse": 75.4483413613,
+              "target": "future_3",
+              "position": "QB",
+              "spearman": 0.5449678709,
+              "starter_mae": 133.0302707506,
+              "top_k_overlap": 0.5508351489
+            },
+            {
+              "r2": 0.3475047591,
+              "mae": 33.0486343688,
+              "bias": -4.4626959736,
+              "rmse": 57.4049743941,
+              "target": "future_3",
+              "position": "RB",
+              "spearman": 0.4929955689,
+              "starter_mae": 121.9971816747,
+              "top_k_overlap": 0.5344045025
+            },
+            {
+              "r2": 0.4810790436,
+              "mae": 28.4808568478,
+              "bias": -4.2081767695,
+              "rmse": 50.6337161042,
+              "target": "future_3",
+              "position": "TE",
+              "spearman": 0.5763483794,
+              "starter_mae": 137.3290253927,
+              "top_k_overlap": 0.4875635439
+            },
+            {
+              "r2": 0.4943891113,
+              "mae": 29.0064417466,
+              "bias": -0.7137397524,
+              "rmse": 48.2845497622,
+              "target": "future_3",
+              "position": "WR",
+              "spearman": 0.5556351317,
+              "starter_mae": 95.7150671907,
+              "top_k_overlap": 0.6309610264
+            },
+            {
+              "r2": 0.7091312837,
+              "mae": 21.7877372538,
+              "bias": -0.1510946465,
+              "rmse": 36.6474235129,
+              "target": "remaining_points",
+              "position": "QB",
+              "spearman": 0.7003904986,
+              "starter_mae": 44.5957842055,
+              "top_k_overlap": 0.5822780501
+            },
+            {
+              "r2": 0.6605317787,
+              "mae": 17.617818912,
+              "bias": -1.2386491333,
+              "rmse": 29.8786628737,
+              "target": "remaining_points",
+              "position": "RB",
+              "spearman": 0.750269665,
+              "starter_mae": 43.4785780588,
+              "top_k_overlap": 0.6005072168
+            },
+            {
+              "r2": 0.6758847365,
+              "mae": 14.8360668693,
+              "bias": -1.8084104242,
+              "rmse": 26.8524343212,
+              "target": "remaining_points",
+              "position": "TE",
+              "spearman": 0.767369195,
+              "starter_mae": 49.2072635972,
+              "top_k_overlap": 0.542041122
+            },
+            {
+              "r2": 0.6879005186,
+              "mae": 15.6254248109,
+              "bias": -0.5237228834,
+              "rmse": 26.9171600283,
+              "target": "remaining_points",
+              "position": "WR",
+              "spearman": 0.7695280755,
+              "starter_mae": 36.9639221988,
+              "top_k_overlap": 0.631388435
+            }
+          ],
+          "training_through": 2025,
+          "scoring_settings_id": "94c2c6c0-251b-4ca2-9086-af6927d5bdc6"
+        },
+        "storage_sha256_verified": true
+      },
+      {
+        "model_version": "fd9145d12e63583d82ea8bf053fc6e22478feea76c5319013ac0aefea111de1d",
+        "training_through": 2025,
+        "artifact_path": "phase3/weekly-models/fd9145d12e63583d82ea8bf053fc6e22478feea76c5319013ac0aefea111de1d.joblib",
+        "manifest": {
+          "sha256": "fd9145d12e63583d82ea8bf053fc6e22478feea76c5319013ac0aefea111de1d",
+          "features": [
+            "points_to_date",
+            "ppg",
+            "observed_games",
+            "ppg_std",
+            "last3_ppg",
+            "last5_ppg",
+            "last8_ppg",
+            "points_for_per_game",
+            "points_allowed_per_game",
+            "sacks_per_game",
+            "interceptions_per_game",
+            "forced_fumbles_per_game",
+            "defensive_recoveries_per_game",
+            "special_teams_recoveries_per_game",
+            "defensive_tds_per_game",
+            "special_teams_tds_per_game",
+            "safeties_per_game",
+            "blocked_kicks_per_game",
+            "adjusted_points_allowed_per_game",
+            "team_stat_games",
+            "remaining_opponent_points_allowed_per_game",
+            "remaining_opponent_sacks_per_game",
+            "remaining_opponent_interceptions_per_game",
+            "home_ppg",
+            "away_ppg",
+            "remaining_team_games",
+            "remaining_home_games",
+            "remaining_opponent_ppg",
+            "cutoff_week",
+            "position",
+            "remaining_weeks",
+            "prior_points",
+            "prior_2_points",
+            "prior_3_points",
+            "prior_sacks_per_game",
+            "prior_adjusted_points_allowed_per_game",
+            "prior_defensive_tds_per_game",
+            "prior_points_change"
+          ],
+          "positions": [
+            "D/ST"
+          ],
+          "selection": {
+            "future_1/D/ST": "ridge",
+            "future_2/D/ST": "ridge",
+            "future_3/D/ST": "ridge",
+            "remaining_points/D/ST": "ridge"
+          },
+          "asset_type": "team_defense",
+          "dependencies": {
+            "numpy": "2.2.6",
+            "scipy": "1.15.3",
+            "joblib": "1.5.2",
+            "pandas": "2.3.3",
+            "scikit-learn": "1.7.2"
+          },
+          "model_version": "fd9145d12e63583d82ea8bf053fc6e22478feea76c5319013ac0aefea111de1d",
+          "holdout_metrics": [
+            {
+              "r2": -0.0432781159,
+              "mae": 26.1998263979,
+              "bias": 4.5373731883,
+              "rmse": 32.7810575099,
+              "target": "future_1",
+              "position": "D/ST",
+              "spearman": 0.2343687059,
+              "starter_mae": 25.3462262289,
+              "top_k_overlap": 0.4786025521
+            },
+            {
+              "r2": -0.114191737,
+              "mae": 25.6481431126,
+              "bias": 4.9989151075,
+              "rmse": 31.905616975,
+              "target": "future_2",
+              "position": "D/ST",
+              "spearman": 0.189317802,
+              "starter_mae": 24.1783532601,
+              "top_k_overlap": 0.4985294118
+            },
+            {
+              "r2": -0.0941180281,
+              "mae": 26.120612109,
+              "bias": 3.7914224441,
+              "rmse": 32.3827191066,
+              "target": "future_3",
+              "position": "D/ST",
+              "spearman": 0.0897634895,
+              "starter_mae": 26.3899578353,
+              "top_k_overlap": 0.4548838054
+            },
+            {
+              "r2": 0.6758456795,
+              "mae": 16.4025366579,
+              "bias": 0.6857948232,
+              "rmse": 22.2909041585,
+              "target": "remaining_points",
+              "position": "D/ST",
+              "spearman": 0.2644780026,
+              "starter_mae": 19.1485082889,
+              "top_k_overlap": 0.4885280501
+            }
+          ],
+          "training_through": 2025,
+          "candidate_metrics": [
+            {
+              "n": 558.2222222222,
+              "mae": 42.5968341427,
+              "model": "baseline",
+              "target": "future_1",
+              "position": "D/ST"
+            },
+            {
+              "n": 558.2222222222,
+              "mae": 29.6832856404,
+              "model": "boosting",
+              "target": "future_1",
+              "position": "D/ST"
+            },
+            {
+              "n": 562.2857142857,
+              "mae": 26.1998263979,
+              "model": "policy",
+              "target": "future_1",
+              "position": "D/ST"
+            },
+            {
+              "n": 558.2222222222,
+              "mae": 36.3049045139,
+              "model": "prior",
+              "target": "future_1",
+              "position": "D/ST"
+            },
+            {
+              "n": 558.2222222222,
+              "mae": 55.0701487231,
+              "model": "recent",
+              "target": "future_1",
+              "position": "D/ST"
+            },
+            {
+              "n": 558.2222222222,
+              "mae": 26.4534111673,
+              "model": "ridge",
+              "target": "future_1",
+              "position": "D/ST"
+            },
+            {
+              "n": 558.2222222222,
+              "mae": 32.3637912326,
+              "model": "weighted",
+              "target": "future_1",
+              "position": "D/ST"
+            },
+            {
+              "n": 556.0,
+              "mae": 44.5678883719,
+              "model": "baseline",
+              "target": "future_2",
+              "position": "D/ST"
+            },
+            {
+              "n": 556.0,
+              "mae": 29.6933122026,
+              "model": "boosting",
+              "target": "future_2",
+              "position": "D/ST"
+            },
+            {
+              "n": 563.2,
+              "mae": 25.6481431126,
+              "model": "policy",
+              "target": "future_2",
+              "position": "D/ST"
+            },
+            {
+              "n": 556.0,
+              "mae": 36.7512207031,
+              "model": "prior",
+              "target": "future_2",
+              "position": "D/ST"
+            },
+            {
+              "n": 556.0,
+              "mae": 57.2269254664,
+              "model": "recent",
+              "target": "future_2",
+              "position": "D/ST"
+            },
+            {
+              "n": 556.0,
+              "mae": 27.3916937103,
+              "model": "ridge",
+              "target": "future_2",
+              "position": "D/ST"
+            },
+            {
+              "n": 556.0,
+              "mae": 33.2891357422,
+              "model": "weighted",
+              "target": "future_2",
+              "position": "D/ST"
+            },
+            {
+              "n": 553.1428571429,
+              "mae": 44.8650889988,
+              "model": "baseline",
+              "target": "future_3",
+              "position": "D/ST"
+            },
+            {
+              "n": 553.1428571429,
+              "mae": 29.4086391455,
+              "model": "boosting",
+              "target": "future_3",
+              "position": "D/ST"
+            },
+            {
+              "n": 565.3333333333,
+              "mae": 26.120612109,
+              "model": "policy",
+              "target": "future_3",
+              "position": "D/ST"
+            },
+            {
+              "n": 553.1428571429,
+              "mae": 38.7606026786,
+              "model": "prior",
+              "target": "future_3",
+              "position": "D/ST"
+            },
+            {
+              "n": 553.1428571429,
+              "mae": 58.245804155,
+              "model": "recent",
+              "target": "future_3",
+              "position": "D/ST"
+            },
+            {
+              "n": 553.1428571429,
+              "mae": 26.8785448275,
+              "model": "ridge",
+              "target": "future_3",
+              "position": "D/ST"
+            },
+            {
+              "n": 553.1428571429,
+              "mae": 35.3309012277,
+              "model": "weighted",
+              "target": "future_3",
+              "position": "D/ST"
+            },
+            {
+              "n": 528.0,
+              "mae": 24.9934808768,
+              "model": "baseline",
+              "target": "remaining_points",
+              "position": "D/ST"
+            },
+            {
+              "n": 528.0,
+              "mae": 16.3207932958,
+              "model": "boosting",
+              "target": "remaining_points",
+              "position": "D/ST"
+            },
+            {
+              "n": 529.7777777778,
+              "mae": 16.4025366579,
+              "model": "policy",
+              "target": "remaining_points",
+              "position": "D/ST"
+            },
+            {
+              "n": 528.0,
+              "mae": 18.6276307631,
+              "model": "prior",
+              "target": "remaining_points",
+              "position": "D/ST"
+            },
+            {
+              "n": 528.0,
+              "mae": 28.7181359145,
+              "model": "recent",
+              "target": "remaining_points",
+              "position": "D/ST"
+            },
+            {
+              "n": 528.0,
+              "mae": 15.8883772191,
+              "model": "ridge",
+              "target": "remaining_points",
+              "position": "D/ST"
+            },
+            {
+              "n": 528.0,
+              "mae": 17.2404293221,
+              "model": "weighted",
+              "target": "remaining_points",
+              "position": "D/ST"
+            }
+          ],
+          "scoring_settings_id": "94c2c6c0-251b-4ca2-9086-af6927d5bdc6"
+        },
+        "storage_sha256_verified": true
+      }
+    ]
+  },
+  "warehouse": {
+    "dim_player": [
+      {
+        "rows": 14197,
+        "missing_player_id": 0
+      }
+    ],
+    "dim_team": [
+      {
+        "rows": 36
+      }
+    ],
+    "dim_game": [
+      {
+        "season_id": 2005,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2005,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2006,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2006,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2007,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2007,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2008,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2008,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2009,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2009,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2010,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2010,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2011,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2011,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2012,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2012,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2013,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2013,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2014,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2014,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2015,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2015,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2016,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2016,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2017,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2017,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2018,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2018,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2019,
+        "season_type": "POST",
+        "rows": 11,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2019,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2020,
+        "season_type": "POST",
+        "rows": 13,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2020,
+        "season_type": "REG",
+        "rows": 256,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2021,
+        "season_type": "POST",
+        "rows": 13,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2021,
+        "season_type": "REG",
+        "rows": 272,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2022,
+        "season_type": "POST",
+        "rows": 13,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2022,
+        "season_type": "REG",
+        "rows": 271,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2023,
+        "season_type": "POST",
+        "rows": 13,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2023,
+        "season_type": "REG",
+        "rows": 272,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2024,
+        "season_type": "POST",
+        "rows": 13,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2024,
+        "season_type": "REG",
+        "rows": 272,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2025,
+        "season_type": "POST",
+        "rows": 13,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2025,
+        "season_type": "REG",
+        "rows": 272,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2026,
+        "season_type": "REG",
+        "rows": 272,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0
+      }
+    ],
+    "dim_sleeper_player": [
+      {
+        "rows": 12229
+      }
+    ],
+    "bridge_player_ids": [
+      {
+        "rows": 8865,
+        "missing_player_id": 0
+      }
+    ],
+    "fact_player_weekly_stats": [
+      {
+        "season_id": 2005,
+        "season_type": "POST",
+        "rows": 700,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2005,
+        "season_type": "REG",
+        "rows": 16634,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2006,
+        "season_type": "POST",
+        "rows": 715,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2006,
+        "season_type": "REG",
+        "rows": 16478,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2007,
+        "season_type": "POST",
+        "rows": 708,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2007,
+        "season_type": "REG",
+        "rows": 16536,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2008,
+        "season_type": "POST",
+        "rows": 725,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2008,
+        "season_type": "REG",
+        "rows": 16466,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2009,
+        "season_type": "POST",
+        "rows": 715,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2009,
+        "season_type": "REG",
+        "rows": 16954,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2010,
+        "season_type": "POST",
+        "rows": 703,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2010,
+        "season_type": "REG",
+        "rows": 16866,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2011,
+        "season_type": "POST",
+        "rows": 697,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2011,
+        "season_type": "REG",
+        "rows": 16722,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2012,
+        "season_type": "POST",
+        "rows": 686,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2012,
+        "season_type": "REG",
+        "rows": 16712,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2013,
+        "season_type": "POST",
+        "rows": 693,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2013,
+        "season_type": "REG",
+        "rows": 16534,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2014,
+        "season_type": "POST",
+        "rows": 728,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2014,
+        "season_type": "REG",
+        "rows": 16873,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2015,
+        "season_type": "POST",
+        "rows": 704,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2015,
+        "season_type": "REG",
+        "rows": 16888,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2016,
+        "season_type": "POST",
+        "rows": 708,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2016,
+        "season_type": "REG",
+        "rows": 16823,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2017,
+        "season_type": "POST",
+        "rows": 687,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2017,
+        "season_type": "REG",
+        "rows": 16769,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2018,
+        "season_type": "POST",
+        "rows": 682,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2018,
+        "season_type": "REG",
+        "rows": 16711,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2019,
+        "season_type": "POST",
+        "rows": 695,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2019,
+        "season_type": "REG",
+        "rows": 16646,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2020,
+        "season_type": "POST",
+        "rows": 824,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2020,
+        "season_type": "REG",
+        "rows": 16757,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2021,
+        "season_type": "POST",
+        "rows": 837,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2021,
+        "season_type": "REG",
+        "rows": 18110,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2022,
+        "season_type": "POST",
+        "rows": 846,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2022,
+        "season_type": "REG",
+        "rows": 17963,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2023,
+        "season_type": "POST",
+        "rows": 833,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2023,
+        "season_type": "REG",
+        "rows": 17788,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2024,
+        "season_type": "POST",
+        "rows": 849,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2024,
+        "season_type": "REG",
+        "rows": 18112,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2025,
+        "season_type": "POST",
+        "rows": 878,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2025,
+        "season_type": "REG",
+        "rows": 18522,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2026,
+        "season_type": "REG",
+        "rows": 12498,
+        "first_week": 1,
+        "last_week": 13,
+        "distinct_weeks": 13,
+        "missing_player_id": 0,
+        "missing_game_id": 0
+      }
+    ],
+    "fact_team_weekly_stats": {
+      "status": "relation_unavailable"
+    },
+    "fact_calculated_player_weekly_scores": [
+      {
+        "season_id": 2005,
+        "season_type": "POST",
+        "rows": 206,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2005,
+        "season_type": "REG",
+        "rows": 5298,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2006,
+        "season_type": "POST",
+        "rows": 221,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2006,
+        "season_type": "REG",
+        "rows": 5013,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2007,
+        "season_type": "POST",
+        "rows": 215,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2007,
+        "season_type": "REG",
+        "rows": 5143,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2008,
+        "season_type": "POST",
+        "rows": 222,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2008,
+        "season_type": "REG",
+        "rows": 5085,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2009,
+        "season_type": "POST",
+        "rows": 218,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2009,
+        "season_type": "REG",
+        "rows": 5163,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2010,
+        "season_type": "POST",
+        "rows": 224,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2010,
+        "season_type": "REG",
+        "rows": 5143,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2011,
+        "season_type": "POST",
+        "rows": 212,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2011,
+        "season_type": "REG",
+        "rows": 5197,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2012,
+        "season_type": "POST",
+        "rows": 211,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2012,
+        "season_type": "REG",
+        "rows": 5276,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2013,
+        "season_type": "POST",
+        "rows": 213,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2013,
+        "season_type": "REG",
+        "rows": 5176,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2014,
+        "season_type": "POST",
+        "rows": 230,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2014,
+        "season_type": "REG",
+        "rows": 5270,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2015,
+        "season_type": "POST",
+        "rows": 222,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2015,
+        "season_type": "REG",
+        "rows": 5264,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2016,
+        "season_type": "POST",
+        "rows": 215,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2016,
+        "season_type": "REG",
+        "rows": 5263,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2017,
+        "season_type": "POST",
+        "rows": 218,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2017,
+        "season_type": "REG",
+        "rows": 5248,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2018,
+        "season_type": "POST",
+        "rows": 217,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2018,
+        "season_type": "REG",
+        "rows": 5231,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2019,
+        "season_type": "POST",
+        "rows": 220,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2019,
+        "season_type": "REG",
+        "rows": 5223,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2020,
+        "season_type": "POST",
+        "rows": 251,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2020,
+        "season_type": "REG",
+        "rows": 5398,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2021,
+        "season_type": "POST",
+        "rows": 249,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2021,
+        "season_type": "REG",
+        "rows": 5629,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2022,
+        "season_type": "POST",
+        "rows": 256,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2022,
+        "season_type": "REG",
+        "rows": 5552,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2023,
+        "season_type": "POST",
+        "rows": 258,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2023,
+        "season_type": "REG",
+        "rows": 5604,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2024,
+        "season_type": "POST",
+        "rows": 269,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2024,
+        "season_type": "REG",
+        "rows": 5552,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2025,
+        "season_type": "POST",
+        "rows": 264,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2025,
+        "season_type": "REG",
+        "rows": 5571,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2026,
+        "season_type": "REG",
+        "rows": 13206,
+        "first_week": 1,
+        "last_week": 12,
+        "distinct_weeks": 12,
+        "missing_player_id": 0,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      }
+    ],
+    "fact_calculated_team_weekly_scores": [
+      {
+        "season_id": 2005,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2005,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2006,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2006,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2007,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2007,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2008,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2008,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2009,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2009,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2010,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2010,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2011,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2011,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2012,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2012,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2013,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2013,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2014,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2014,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2015,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2015,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2016,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2016,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2017,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2017,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2018,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2018,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2019,
+        "season_type": "POST",
+        "rows": 22,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2019,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2020,
+        "season_type": "POST",
+        "rows": 26,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2020,
+        "season_type": "REG",
+        "rows": 512,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2021,
+        "season_type": "POST",
+        "rows": 26,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2021,
+        "season_type": "REG",
+        "rows": 544,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2022,
+        "season_type": "POST",
+        "rows": 26,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2022,
+        "season_type": "REG",
+        "rows": 542,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2023,
+        "season_type": "POST",
+        "rows": 26,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2023,
+        "season_type": "REG",
+        "rows": 544,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2024,
+        "season_type": "POST",
+        "rows": 26,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2024,
+        "season_type": "REG",
+        "rows": 544,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2025,
+        "season_type": "POST",
+        "rows": 26,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2025,
+        "season_type": "REG",
+        "rows": 544,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      },
+      {
+        "season_id": 2026,
+        "season_type": "REG",
+        "rows": 358,
+        "first_week": 1,
+        "last_week": 12,
+        "distinct_weeks": 12,
+        "missing_game_id": 0,
+        "missing_calculated_points": 0
+      }
+    ],
+    "fact_player_weekly_participation": {
+      "status": "relation_unavailable"
+    },
+    "fact_team_fumble_events": [
+      {
+        "season_id": 2005,
+        "season_type": "POST",
+        "rows": 36,
+        "first_week": 18,
+        "last_week": 20,
+        "distinct_weeks": 3,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2005,
+        "season_type": "REG",
+        "rows": 810,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2006,
+        "season_type": "POST",
+        "rows": 45,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2006,
+        "season_type": "REG",
+        "rows": 771,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2007,
+        "season_type": "POST",
+        "rows": 27,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2007,
+        "season_type": "REG",
+        "rows": 808,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2008,
+        "season_type": "POST",
+        "rows": 31,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2008,
+        "season_type": "REG",
+        "rows": 724,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2009,
+        "season_type": "POST",
+        "rows": 38,
+        "first_week": 18,
+        "last_week": 20,
+        "distinct_weeks": 3,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2009,
+        "season_type": "REG",
+        "rows": 751,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2010,
+        "season_type": "POST",
+        "rows": 38,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2010,
+        "season_type": "REG",
+        "rows": 742,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2011,
+        "season_type": "POST",
+        "rows": 37,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2011,
+        "season_type": "REG",
+        "rows": 668,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2012,
+        "season_type": "POST",
+        "rows": 29,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2012,
+        "season_type": "REG",
+        "rows": 689,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2013,
+        "season_type": "POST",
+        "rows": 27,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2013,
+        "season_type": "REG",
+        "rows": 672,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2014,
+        "season_type": "POST",
+        "rows": 42,
+        "first_week": 18,
+        "last_week": 20,
+        "distinct_weeks": 3,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2014,
+        "season_type": "REG",
+        "rows": 691,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2015,
+        "season_type": "POST",
+        "rows": 36,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2015,
+        "season_type": "REG",
+        "rows": 677,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2016,
+        "season_type": "POST",
+        "rows": 20,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2016,
+        "season_type": "REG",
+        "rows": 668,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2017,
+        "season_type": "POST",
+        "rows": 21,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2017,
+        "season_type": "REG",
+        "rows": 655,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2018,
+        "season_type": "POST",
+        "rows": 20,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2018,
+        "season_type": "REG",
+        "rows": 648,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2019,
+        "season_type": "POST",
+        "rows": 33,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2019,
+        "season_type": "REG",
+        "rows": 662,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2020,
+        "season_type": "POST",
+        "rows": 23,
+        "first_week": 18,
+        "last_week": 21,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2020,
+        "season_type": "REG",
+        "rows": 614,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2021,
+        "season_type": "POST",
+        "rows": 23,
+        "first_week": 19,
+        "last_week": 21,
+        "distinct_weeks": 3,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2021,
+        "season_type": "REG",
+        "rows": 658,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2022,
+        "season_type": "POST",
+        "rows": 27,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2022,
+        "season_type": "REG",
+        "rows": 671,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2023,
+        "season_type": "POST",
+        "rows": 29,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2023,
+        "season_type": "REG",
+        "rows": 661,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2024,
+        "season_type": "POST",
+        "rows": 36,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2024,
+        "season_type": "REG",
+        "rows": 645,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2025,
+        "season_type": "POST",
+        "rows": 45,
+        "first_week": 19,
+        "last_week": 22,
+        "distinct_weeks": 4,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2025,
+        "season_type": "REG",
+        "rows": 547,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_game_id": 0
+      },
+      {
+        "season_id": 2026,
+        "season_type": "REG",
+        "rows": 431,
+        "first_week": 1,
+        "last_week": 12,
+        "distinct_weeks": 12,
+        "missing_game_id": 0
+      }
+    ],
+    "fact_player_weekly_injuries": [
+      {
+        "season_id": 2009,
+        "season_type": "REG",
+        "rows": 4596,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2010,
+        "season_type": "REG",
+        "rows": 4324,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2011,
+        "season_type": "REG",
+        "rows": 4748,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2012,
+        "season_type": "REG",
+        "rows": 5266,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2013,
+        "season_type": "REG",
+        "rows": 4913,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2014,
+        "season_type": "REG",
+        "rows": 4912,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2015,
+        "season_type": "REG",
+        "rows": 5009,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2016,
+        "season_type": "REG",
+        "rows": 4928,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2017,
+        "season_type": "REG",
+        "rows": 4949,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2018,
+        "season_type": "REG",
+        "rows": 4961,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2019,
+        "season_type": "REG",
+        "rows": 5202,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2020,
+        "season_type": "REG",
+        "rows": 5414,
+        "first_week": 1,
+        "last_week": 17,
+        "distinct_weeks": 17,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2021,
+        "season_type": "REG",
+        "rows": 5348,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2022,
+        "season_type": "REG",
+        "rows": 5450,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2023,
+        "season_type": "REG",
+        "rows": 5451,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2024,
+        "season_type": "REG",
+        "rows": 5954,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2025,
+        "season_type": "REG",
+        "rows": 5783,
+        "first_week": 1,
+        "last_week": 18,
+        "distinct_weeks": 18,
+        "missing_player_id": 0
+      },
+      {
+        "season_id": 2026,
+        "season_type": "REG",
+        "rows": 4162,
+        "first_week": 1,
+        "last_week": 13,
+        "distinct_weeks": 13,
+        "missing_player_id": 0
+      }
+    ],
+    "pipeline_runs": [
+      {
+        "status": "succeeded",
+        "count": 1,
+        "latest": "2026-11-09 23:52:46.261160+00:00"
+      }
+    ],
+    "sleeper_directory_without_bridge": 3366,
+    "publication_access": [
+      {
+        "relation": "current_draft_pick_publication",
+        "rls": true,
+        "anon_select": false,
+        "authenticated_select": false
+      },
+      {
+        "relation": "current_projection_publication",
+        "rls": true,
+        "anon_select": false,
+        "authenticated_select": false
+      },
+      {
+        "relation": "dim_projection_model_version",
+        "rls": true,
+        "anon_select": false,
+        "authenticated_select": false
+      },
+      {
+        "relation": "fact_projection_run",
+        "rls": true,
+        "anon_select": false,
+        "authenticated_select": false
+      },
+      {
+        "relation": "v_current_draft_pick_valuations",
+        "rls": false,
+        "anon_select": false,
+        "authenticated_select": false
+      },
+      {
+        "relation": "v_current_fantasy_asset_projections",
+        "rls": false,
+        "anon_select": false,
+        "authenticated_select": false
+      },
+      {
+        "relation": "v_current_fantasy_asset_valuations",
+        "rls": false,
+        "anon_select": false,
+        "authenticated_select": false
+      },
+      {
+        "relation": "v_current_player_weekly_scores",
+        "rls": false,
+        "anon_select": false,
+        "authenticated_select": false
+      }
+    ],
+    "scoring_reference": {
+      "reference_rows": 605,
+      "unmapped": 1,
+      "no_score": 226,
+      "multiple_scores": 0,
+      "compared": 378,
+      "mismatches": 0,
+      "excluded": 37,
+      "tolerance": 0.01
+    }
+  }
+}

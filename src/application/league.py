@@ -25,6 +25,8 @@ def import_leagues(source, username, league_id, season):
         league=source.get(f"league/{league_id}")
         if league.get("sport")!="nfl":
             raise DataError("Select an NFL Sleeper league",422,"unsupported_league")
+        if season is not None and str(league.get("season")) != str(season):
+            raise DataError("The league ID does not belong to the requested season",422,"league_season_mismatch")
         return [{"id":league_id,"name":league.get("name"),"season":league.get("season")}]
     user=source.get(f"user/{username}")
     return [{"id":row["league_id"],"name":row.get("name"),"season":row.get("season")}

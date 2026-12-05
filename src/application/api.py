@@ -1,5 +1,6 @@
 """FastAPI routes for the read-only Dynasty Decision Engine application."""
 import os
+from asyncio import timeout
 from functools import lru_cache
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -90,21 +91,32 @@ class BodyLimit:
         if scope["type"]!="http" or scope["method"]!="POST":
             await self.app(scope,receive,send)
             return
-        messages=[]
-        size=0
-        while True:
-            message=await receive()
-            if message["type"]=="http.disconnect":
-                return
-            size+=len(message.get("body",b""))
-            if size>32768:
-                await JSONResponse({"error":{"code":"request_limit","detail":"Request exceeds 32 KiB"}},413)(scope,receive,send)
-                return
-            messages.append(message)
-            if not message.get("more_body"):
-                break
+        body = bytearray()
+        try:
+            async with timeout(10):
+                while True:
+                    message = await receive()
+                    if message["type"] == "http.disconnect":
+                        return
+                    chunk = message.get("body", b"")
+                    if len(body) + len(chunk) > 32768:
+                        await JSONResponse({"error":{"code":"request_limit","detail":"Request exceeds 32 KiB"}},413)(scope,receive,send)
+                        return
+                    body.extend(chunk)
+                    if not message.get("more_body"):
+                        break
+        except TimeoutError:
+            await JSONResponse({"error":{"code":"request_timeout","detail":"Request body timed out"}},408)(scope,receive,send)
+            return
+        pending = {"type": "http.request", "body": bytes(body), "more_body": False}
+
         async def replay():
-            return messages.pop(0) if messages else await receive()
+            nonlocal pending
+            if pending is None:
+                return await receive()
+            message, pending = pending, None
+            return message
+
         await self.app(scope,replay,send)
 
 
@@ -272,7 +284,10 @@ def draft_picks(year:Season|None=None,round:Annotated[int|None,Query(ge=1,le=8)]
 @app.post("/api/leagues/import")
 def import_league(body:ImportRequest,db=Depends(warehouse),source=Depends(sleeper)):
     snapshot=db.snapshot()
-    return envelope(snapshot,items=import_leagues(source,body.username,body.league_id,body.season or snapshot["profile"]["season_id"]))
+    season = body.season
+    if body.username and season is None:
+        season = snapshot["profile"]["season_id"]
+    return envelope(snapshot,items=import_leagues(source,body.username,body.league_id,season))
 
 
 @app.get("/api/leagues/{league_id}")

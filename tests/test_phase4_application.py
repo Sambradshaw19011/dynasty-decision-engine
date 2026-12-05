@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from src.application.analysis import optimize
 from src.application.api import app, warehouse
 from src.application.data import DataError, request
-from src.application.league import differences, owned_picks
+from src.application.league import differences, owned_picks, roster_layout
 from application_fixture import CONFIG, IDS, PICK_RUN, RUN, SCORING, FixtureWarehouse, fixture_snapshot, install_fixture
 
 
@@ -38,6 +38,45 @@ def test_api_identity_pagination_and_history(client):
     assert client.get(f"/api/assets/{IDS[5]}/history").json()["total_points"]==10
     assert client.get(f"/api/assets/{IDS[5]}/history?season=2030").status_code==422
     assert client.get("/api/assets?team=BUF").json()["items"]==defenses
+    coverage = client.get("/api/profile").json()["draft_coverage"]
+    assert coverage == {"years": [2027, 2028, 2029], "rounds": [1], "exact": True, "estimated": True}
+
+
+def test_rankings_sort_full_dataset_and_keep_nulls_last(client):
+    class MissingValues(FixtureWarehouse):
+        def snapshot(self):
+            data = super().snapshot()
+            data["assets"][IDS[0]]["trade_eligible"] = False
+            data["assets"][IDS[1]]["projections"][0]["projected_points"] = None
+            return data
+    app.dependency_overrides[warehouse] = MissingValues
+    for sort, null_id in (("value", IDS[0]), ("h0", IDS[1])):
+        for descending in (True, False):
+            params = {"sort": sort, "limit": 25, "descending": descending}
+            first = client.get("/api/rankings", params=params).json()["items"]
+            last = client.get("/api/rankings", params={**params, "offset": 25}).json()["items"]
+            assert last[-1]["asset_id"] == null_id
+            keys = [row["trade_value"] if sort == "value" else row["projections"][0]["projected_points"]
+                    for row in (first + last)[:-1]]
+            assert keys == sorted(keys, reverse=descending)
+
+
+def test_roster_display_preserves_duplicate_slots_and_capacity_states():
+    layout = roster_layout(
+        {"players": ["1", "2", "3", "4", "5", "6"], "starters": ["1", "0", "2", "3"],
+         "reserve": ["4"], "taxi": ["4", "5"]},
+        ["QB", "WR", "WR", "SUPER_FLEX", "BN"], {"reserve_slots": 0, "taxi_slots": 0},
+    )
+    assert layout["starting_positions"] == ["QB", "WR", "WR", "SUPER_FLEX"]
+    assert layout["starters"] == ["1", None, "2", "3"]
+    assert (layout["bench"], layout["ir"], layout["taxi"]) == (["6"], ["4"], ["5"])
+    assert layout["capacity"]["ir"] == {"used": 1, "total": 0}
+    assert layout["capacity"]["taxi"] == {"used": 1, "total": 0}
+    assert layout["capacity"]["active"] == {"used": 4, "total": 5}
+    missing = roster_layout({"players": ["1"]}, ["QB"], {})
+    assert missing["starters"] is None
+    assert missing["capacity"]["bench"] == {"used": None, "total": 0}
+    assert missing["capacity"]["ir"] == {"used": 0, "total": None}
 
 
 def test_api_import_and_trade(client):

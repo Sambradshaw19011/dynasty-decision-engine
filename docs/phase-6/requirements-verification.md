@@ -39,3 +39,5 @@ The CSE 499 addendum in the supplied SRS v1.2 controls core/stretch priority whe
 | NFR-008 | Core | Database integrity | database/migrations | Disposable publication and grants contract | PASS | Live integrity review remains bounded. |
 | NFR-009 | Core | Visible assumptions | frontend and risk | Browser fixture | PASS | Sampling and model limits documented. |
 | NFR-010 | Core | Documentation | README and this folder | Completion report links | PASS | Operator, user and course materials. |
+
+The [final UI checklist](ui-refinement.md#final-ui-checklist) adds evidence for FR-012/013 through slot-order and capacity metadata, FR-015/016 and FR-024 through package switching and stale-request tests, FR-022 through relocated distributions and methodology, and NFR-001/009 through sorting and responsive browser checks. These checks preserve the existing analytical scopes and acceptance statuses. [Pending functional review](functional-review-pending.md)

@@ -18,7 +18,9 @@ test("capture the refined app in desktop and mobile viewports", async ({ page })
   };
 
   await page.goto("/");
+  await page.getByText("Advanced simulation settings", { exact: true }).click();
   await page.getByLabel("Trials", { exact: true }).fill("100");
+  await page.getByText("Advanced simulation settings", { exact: true }).click();
   await page.getByLabel("Playoff bracket").selectOption("fixed");
   await page.getByRole("button", { name: "Run simulation" }).click();
   await expect(page.getByRole("heading", { name: "Standings and probabilities" })).toBeVisible();
@@ -44,7 +46,6 @@ test("capture the refined app in desktop and mobile viewports", async ({ page })
   await page.getByRole("listbox", { name: "B search results" }).getByRole("option").first().click();
   await page.getByRole("button", { name: "Analyze trade" }).click();
   await expect(page.getByRole("heading", { name: /roster impact/ })).toHaveCount(2);
-  await page.getByText("Final record and seed distributions").click();
   await capture("trade-populated");
 
   await page.getByRole("link", { name: "Rankings", exact: true }).click();

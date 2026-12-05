@@ -7,8 +7,8 @@
 | Overview | League Overview | Imports by public Sleeper username or ID, selection, connection management, publication metrics |
 | Top dynasty assets | Rankings | Searchable full rankings and player links. The duplicate teaser was removed. |
 | Launch league outlook | League Overview | Full league comparison and explicit simulation. The duplicate teaser was removed. |
-| Season Outlook | League Overview | Trial, seed and bracket controls, actual record, projected wins, postseason odds, chart, timing and coverage, strategy summary |
-| Season Outlook | Trade Analyzer | Shared team and partner, strategy factors, starter ranks and age coverage, positional depth, volatility, record and seed distributions, paired recommendations |
+| Season Outlook | League Overview | Trial, seed and bracket controls, actual record, projected wins, postseason odds, chart, timing and coverage, strategy summary, team record and seed distributions |
+| Season Outlook | Trade Analyzer | Shared team and partner, strategy factors, starter ranks and age coverage, positional depth, volatility and paired recommendations |
 | League & Roster | Roster | Roster and horizon selectors, optimized starters, positional depth, member status and player links, age and picks |
 | League & Roster | League Overview | League comparison with divisions, H0–H3 optimization, rank, filled slots, roster value and draft capital |
 | Trade evaluator | Trade Analyzer | Generic and ownership-aware package building, multi-asset player/pick selection, pricing, fairness and before/after analysis |
@@ -65,3 +65,40 @@ The unified trade search follow-up passed the Python suite (129 tests and eight 
 | Player detail | [Desktop](screenshots/ui-refinement/player-detail-desktop.png) | [Mobile](screenshots/ui-refinement/player-detail-mobile.png) |
 | Draft Picks | [Desktop](screenshots/ui-refinement/draft-picks-desktop.png) | [Mobile](screenshots/ui-refinement/draft-picks-mobile.png) |
 | Settings & Sources | [Desktop](screenshots/ui-refinement/settings-desktop.png) | [Mobile](screenshots/ui-refinement/settings-mobile.png) |
+
+## Final UI checklist
+
+- [x] Shared navigation, league context, player details and legacy routes remain functional. Reusable sortable headers announce their direction. Local sort is stable with unavailable values last.
+- [x] **League Overview:** Compact publication asset and draft coverage summaries use published counts, years, rounds and slot coverage. Freshness uses the actual timestamp and cutoff.
+- [x] **League Overview:** Run or refresh the season simulation with 5,000 trials and seed 42 by default. Advanced inputs, manual bracket confirmation, methodology, coverage warnings and intervals remain available.
+- [x] **League Overview:** Sort standings, league comparison and strategy by headers. Review actual records, projected wins, playoff and championship odds, lineup gaps and incomplete-rank reasons. Team record and seed distributions live here. Strategy displays Retooling.
+- [x] **Rankings:** Default to trade-eligible assets. Advanced filters expose all or ineligible assets. Rank, asset, position, value and H0–H3 sort on the server before pagination, with query-state directions and offset reset.
+- [x] **Roster:** Distinguish complete and partial values, projected starter fill and advanced strategy. Show actual active, bench, IR and taxi usage and capacity. Mark missing capacity, incomplete assignments and over-capacity.
+- [x] **Roster:** Display optimized assignments in original slot occurrence order and real Sleeper assignments by original array index, including empty starters and open capacity. Sort asset rows or reset to league order. Preserve player links, depth, age coverage and pick ownership warnings.
+- [x] **Draft Picks:** Show round average, early, middle, late and exact slots together when published. Expose historical draft-capital proxy and formula-based pricing with their limitations. Keep current policies.
+- [x] **Trade Analyzer:** Keep generic and owned-asset search. Generate recommendations above the receiving panels, select one to populate both sides and invoke analysis, and switch recommendations without regenerating the list. Ignore obsolete requests and retain selected-package risk and paired outcome details. Record and seed distributions are on Overview.
+- [x] **Settings & Sources:** Separate imported league settings from the active analytical publication. Keep scoring preferences, data provenance, model lineage and limitations.
+
+[Analytical review items awaiting approval](functional-review-pending.md) · [SRS v1.2 verification](requirements-verification.md)
+
+### Final verification commands
+
+Run from the repository root with the configured virtual environment. PowerShell uses `npm.cmd` and `$env:NAME='value'` for the browser flags. macOS/Linux uses `npm` and `export NAME=value`.
+
+```sh
+python -m pytest -q
+npm --prefix frontend run lint
+npm --prefix frontend run typecheck
+npm --prefix frontend run build
+npm --prefix frontend run test:e2e
+python -m tests.live_application
+python -m scripts.smoke_phase6 http://127.0.0.1:8174 --live
+```
+
+Use `PLAYWRIGHT_CAPTURE_UI=1` for fixture captures. For authorized live browsers set `PLAYWRIGHT_LIVE=1` and `PLAYWRIGHT_PHASE5_LIVE=1`. Run the two modes separately. Set `PLAYWRIGHT_PYTHON` to the virtual environment interpreter on Windows. Browser verification used Chrome on Windows, isolated loopback ports and the existing FastAPI build.
+
+Baseline at `ae2bbdd` passed 129 Python tests and eight subtests, lint/typecheck and nine fixture browser checks with four opt-in skips. Final Python regression passed 131 tests and eight subtests. Live API verified 858 assets and 144 pick estimates against the same publication. Twelve rosters returned display metadata, including the original QB, repeated RB and WR, TE, FLEX, SUPER_FLEX, K and DEF slot order. The read-only live smoke reproduced the same two fixed-seed 5,000-trial outcomes in 3.804 and 3.463 seconds.
+
+The browser tests verify chronological pick ranges, sortable headers, positional empty markers, roster capacity, imported scoring compatibility, recommendation switching, and rejection of an obsolete analysis response. The fixtures use published-like synthetic slots and prices for screenshots. [Sleeper roster source](https://docs.sleeper.com/#getting-rosters-in-a-league)
+
+Final Playwright results were 11 passed with three live-only skips in fixture mode (22.0 s) and eight passed with six fixture-only skips in live mode (34.6 s). Lint, typecheck and production build passed. The two existing React Router directive warnings remain. The new JavaScript bundle measured 288.76 kB (92.01 kB gzip). The local Docker build and HTTP smoke passed with the existing startup retry. The screenshot index lists 18 refreshed fixture images.

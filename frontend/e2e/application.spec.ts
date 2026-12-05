@@ -8,7 +8,7 @@ test("publication, rankings, history and pick curve", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "League Overview" }),
   ).toBeVisible();
-  await expect(page.getByText(/^Week \d+$/)).toBeVisible();
+  await expect(page.getByText(/Cutoff week \d+.*Published/)).toBeVisible();
   await page.getByRole("link", { name: "Rankings", exact: true }).click();
   await page.getByLabel("Position").selectOption("D/ST");
   await expect(page.locator("tbody tr").first()).toBeVisible();
@@ -34,10 +34,9 @@ test("publication, rankings, history and pick curve", async ({ page }) => {
     page.getByText(/Provisional NFL draft-capital proxy/),
   ).toBeVisible();
   await expect(page.locator("tbody tr").first()).toBeVisible();
-  await page.getByLabel("Estimate").selectOption("early");
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-  await page.getByLabel("Estimate").selectOption("");
-  await expect(page.locator("tbody tr").nth(1)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Round average", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Early", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Exact slot", exact: true }).first()).toBeVisible();
   if (live)
     await page.screenshot({
       path: "test-results/screenshots/draft-picks.png",
@@ -131,6 +130,7 @@ test("one imported league and roster persist across pages, reload and disconnect
     analysis: { status: "incompatible", teams: [] },
   } }));
   await page.goto("/");
+  await page.getByText("Advanced simulation settings", { exact: true }).click();
   await page.getByLabel("Trials", { exact: true }).fill("100");
   await page.getByRole("button", { name: "Run simulation" }).click();
   await expect(page.getByRole("heading", { name: "Standings and probabilities" })).toBeVisible();
@@ -181,12 +181,8 @@ test("legacy analysis URLs remain usable", async ({ page }) => {
 
 test("read-only launch roster and multi-asset trade", async ({ page }) => {
   await page.goto("/league");
-  await expect(
-    page.getByText("Compatible with the published valuation profile"),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Optimized lineup" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Optimized lineup" })).toBeVisible();
+  await expect(page.getByText("Compatible with the published valuation profile")).toHaveCount(0);
   await page.getByLabel("Forecast horizon").selectOption("1");
   await expect(page.getByRole("heading", { name: "Positional depth" })).toBeVisible();
   await page.getByRole("link", { name: "Trade Analyzer" }).click();
@@ -314,4 +310,36 @@ test("mobile navigation and keyboard focus", async ({ page }) => {
   ).toBeLessThanOrEqual(390);
   await page.getByLabel("Search assets").fill("zzzzzzzzzzzz");
   await expect(page.getByText("No assets match your filters.")).toBeVisible();
+});
+
+test("sortable rankings, ordered Sleeper slots and split settings", async ({ page }) => {
+  test.skip(live, "Checks deterministic fixture starter order and explicit empty slot.");
+  const response = await (await page.request.get("/api/profile")).json();
+  const year = response.profile.season_id;
+  await page.goto("/rankings");
+  const season = page.getByRole("button", { name: String(year + 3), exact: true });
+  await expect(season).toBeVisible();
+  await season.click();
+  await expect(page.getByRole("columnheader", { name: String(year + 3), exact: true })).toHaveAttribute("aria-sort", "descending");
+  const first = page.locator("tbody tr").first();
+  await expect(first).toContainText("Fixture QB 01");
+  await season.click();
+  await expect(page.getByRole("columnheader", { name: String(year + 3), exact: true })).toHaveAttribute("aria-sort", "ascending");
+  await expect(first).toContainText("Fixture D/ST 30");
+  await page.getByText("Advanced filters", { exact: true }).click();
+  await page.getByLabel("Eligibility").selectOption("false");
+  await expect(page.getByText("No assets match your filters.")).toBeVisible();
+  await page.goto("/roster");
+  const actual = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Lineup slot" }) });
+  await expect(actual.locator("tbody tr").nth(1)).toContainText("SUPER_FLEX");
+  await expect(actual.locator("tbody tr").nth(1)).toContainText("Empty");
+  await expect(actual.locator("tbody tr").nth(3)).toContainText("DEF");
+  await expect(actual.locator("tbody tr").nth(4)).toContainText("BN");
+  await actual.getByRole("button", { name: "Asset", exact: true }).click();
+  await page.getByRole("button", { name: "Reset to league order" }).click();
+  await expect(actual.locator("tbody tr").nth(1)).toContainText("SUPER_FLEX");
+  await expect(page.getByText("0/0 used; 0 available", { exact: false })).toHaveCount(2);
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Active analytical publication" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Imported Sleeper league" })).toBeVisible();
 });

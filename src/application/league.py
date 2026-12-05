@@ -76,6 +76,40 @@ def owned_picks(teams, rounds, season, trades, drafts, picks, pricing=True):
     return result,len(unresolved)
 
 
+def roster_layout(roster, positions, settings):
+    """Build display membership and capacity without changing analytical members."""
+    def ids(field):
+        return list(dict.fromkeys(str(p) for p in roster.get(field) or [] if p and str(p) != "0"))
+
+    raw_starters = roster.get("starters")
+    starters = [str(p) if p and str(p) != "0" else None for p in raw_starters] if isinstance(raw_starters, list) else None
+    starter_ids = {p for p in starters or [] if p is not None}
+    reserve = ids("reserve")
+    taxi = [p for p in ids("taxi") if p not in reserve]
+    inactive = set(reserve + taxi)
+    active = [p for p in dict.fromkeys(ids("players") + [p for p in starters or [] if p]) if p not in inactive]
+    bench = [p for p in active if p not in starter_ids]
+    start_positions = [slot for slot in positions if slot not in {"BN", "IR", "TX", "TAXI"}]
+
+    def capacity(key, labels):
+        configured = settings.get(key)
+        if type(configured) is int and configured >= 0:
+            return configured
+        return sum(slot in labels for slot in positions) or None
+
+    return {
+        "starting_positions": start_positions, "starters": starters, "bench": bench,
+        "ir": reserve, "taxi": taxi,
+        "capacity": {
+            "active": {"used": len(active), "total": len(start_positions) + positions.count("BN")},
+            "bench": {"used": len(bench) if starters is not None and len(starters) == len(start_positions) else None,
+                      "total": positions.count("BN")},
+            "ir": {"used": len(reserve), "total": capacity("reserve_slots", {"IR"})},
+            "taxi": {"used": len(taxi), "total": capacity("taxi_slots", {"TX", "TAXI"})},
+        },
+    }
+
+
 def league_data(source, warehouse, league_id, snapshot):
     league=source.get(f"league/{league_id}")
     if league.get("sport")!="nfl":
@@ -126,7 +160,8 @@ def league_data(source, warehouse, league_id, snapshot):
                   if isinstance(standing.get(field), int)}
         teams.append(dict(id=rid,name=users.get(roster.get("owner_id")) or f"Roster {rid}",members=members,picks=picks[rid],
                           sleeper_record=record if len(record)==3 else None, division=division,
-                          division_name=division_name))
+                          division_name=division_name,
+                          layout=roster_layout(roster, league["roster_positions"], league["settings"])))
     return {"id":league_id,"name":league.get("name") or "Sleeper league","season":int(league["season"]),
             "compatible":not mismatch,"differences":mismatch,"teams":teams,"unknown_pick_ownership":unknown_owners,
             "scoring_settings":league.get("scoring_settings") or {},

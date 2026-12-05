@@ -47,3 +47,5 @@ Python passed 129 tests and eight subtests. Lint, typecheck, production build an
 ## UI refinement
 
 The shared league session, navigation changes, asset builder, and relocated analytics are documented in the [UI refinement report](ui-refinement.md). Phase 7 remains a separate [roadmap](../phase-7-roadmap.md).
+
+The final UI polish adds display-only Sleeper slot and capacity metadata, sortable tables, consolidated pick estimates and auto-analyzed recommendations. Phase 6 remains open pending the [analytical decisions reserved for owner review](functional-review-pending.md) and the earlier release acceptance items.

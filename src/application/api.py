@@ -180,7 +180,12 @@ def ready(db=Depends(warehouse)):
 @app.get("/api/profile")
 def profile(db=Depends(warehouse)):
     snapshot=db.snapshot()
-    return envelope(snapshot,counts={"assets":len(snapshot["assets"]),"picks":len(snapshot["picks"])})
+    picks = snapshot["picks"].values()
+    return envelope(snapshot, counts={"assets":len(snapshot["assets"]),"picks":len(picks)},
+                    draft_coverage={"years":sorted({p["draft_year"] for p in picks}),
+                                    "rounds":sorted({p["round_number"] for p in picks}),
+                                    "exact":any(p["slot"] > 0 for p in picks),
+                                    "estimated":any(p["slot"] == 0 for p in picks)})
 
 
 @app.get("/api/assets")
@@ -200,7 +205,9 @@ def assets(search:Annotated[str,Query(max_length=80)]="", pos:Annotated[str|None
     def key(row):
         if sort.startswith("h"):
             return row["projections"][int(sort[1])]["projected_points"]
-        return {"rank":row["overall_rank"],"name":row["name"].casefold(),"value":row["trade_value"],
+        if sort == "value":
+            return row["trade_value"] if row["trade_eligible"] else None
+        return {"rank":row["overall_rank"],"name":row["name"].casefold(),
                 "position":row["position"]}[sort]
     rows.sort(key=lambda r:r["asset_id"])
     priced=sorted([r for r in rows if key(r) is not None],key=key,reverse=descending)

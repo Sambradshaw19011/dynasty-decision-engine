@@ -4,7 +4,7 @@ import { mkdir } from "node:fs/promises";
 test("capture the refined app in desktop and mobile viewports", async ({ page }) => {
   test.skip(process.env.PLAYWRIGHT_CAPTURE_UI !== "1" || process.env.PLAYWRIGHT_LIVE === "1",
     "Screenshot capture uses deterministic fixtures.");
-  const directory = "test-results/ui-refinement";
+  const directory = process.env.PLAYWRIGHT_CAPTURE_DIR || "test-results/ui-refinement";
   await mkdir(directory, { recursive: true });
   const capture = async (name: string) => {
     await page.setViewportSize({ width: 768, height: 900 });
@@ -29,11 +29,19 @@ test("capture the refined app in desktop and mobile viewports", async ({ page })
   await capture("roster");
 
   await page.getByRole("link", { name: "Trade Analyzer" }).click();
-  await expect(page.getByRole("heading", { name: "Team context" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "A search" })).toBeVisible();
   await capture("trade-empty");
+  await page.getByRole("combobox", { name: "A search" }).click();
+  const searchResults = page.getByRole("listbox", { name: "A search results" });
+  await expect(searchResults.getByRole("option").filter({ hasText: "Player / D/ST" }).first()).toBeVisible();
+  await expect(searchResults.getByRole("option").filter({ hasText: "Pick" }).first()).toBeAttached();
+  await capture("trade-search");
+  await page.getByRole("combobox", { name: "Your team" }).selectOption({ index: 1 });
   await page.getByRole("combobox", { name: "Trade partner" }).selectOption({ index: 1 });
-  await page.getByLabel("A add asset").selectOption({ index: 1 });
-  await page.getByLabel("B add asset").selectOption({ index: 1 });
+  await page.getByRole("combobox", { name: "A search" }).click();
+  await page.getByRole("listbox", { name: "A search results" }).getByRole("option").first().click();
+  await page.getByRole("combobox", { name: "B search" }).click();
+  await page.getByRole("listbox", { name: "B search results" }).getByRole("option").first().click();
   await page.getByRole("button", { name: "Analyze trade" }).click();
   await expect(page.getByRole("heading", { name: /roster impact/ })).toHaveCount(2);
   await page.getByText("Final record and seed distributions").click();

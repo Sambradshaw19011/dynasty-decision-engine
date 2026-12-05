@@ -70,11 +70,11 @@ test("configured league shows live players, all rosters and its three divisions"
   await expect(page.getByRole("heading", { name: "Historical fantasy scoring" })).toBeVisible();
 
   await page.goto("/trade");
-  await page.getByLabel("Roster-aware comparison").uncheck();
-  await page.getByLabel("A search").fill("olave");
-  await expect(page.getByLabel("A add asset").locator("option", { hasText: "Chris Olave" })).toHaveCount(1);
-  await page.getByLabel("A search").press("ArrowDown");
-  await expect(page.getByLabel("A add asset")).toBeFocused();
+  await page.getByRole("combobox", { name: "A search" }).fill("olave");
+  await expect(page.getByRole("option", { name: /Chris Olave/ })).toBeVisible();
+  await page.getByRole("combobox", { name: "A search" }).press("ArrowDown");
+  await page.getByRole("combobox", { name: "A search" }).press("Enter");
+  await expect(page.getByRole("button", { name: /Remove Chris Olave/ })).toBeVisible();
   await page.getByLabel("A search").fill("zzzzzzzzzzzz");
   await expect(page.getByText("No eligible assets match.")).toBeVisible();
 
@@ -164,10 +164,10 @@ test("one imported league and roster persist across pages, reload and disconnect
   await page.getByRole("button", { name: "Connect publication league" }).click();
   await page.getByRole("link", { name: "Roster", exact: true }).click();
   await page.getByRole("combobox", { name: "Roster", exact: true }).selectOption("2");
-  await page.getByRole("link", { name: "Trade Analyzer" }).click();
-  await expect(page.getByRole("combobox", { name: "Team", exact: true })).toHaveValue("2");
+  await page.goto("/trade?mode=rosters");
+  await expect(page.getByRole("combobox", { name: "Your team", exact: true })).toHaveValue("2");
   await page.reload();
-  await expect(page.getByRole("combobox", { name: "Team", exact: true })).toHaveValue("2");
+  await expect(page.getByRole("combobox", { name: "Your team", exact: true })).toHaveValue("2");
 });
 
 test("legacy analysis URLs remain usable", async ({ page }) => {
@@ -190,16 +190,17 @@ test("read-only launch roster and multi-asset trade", async ({ page }) => {
   await page.getByLabel("Forecast horizon").selectOption("1");
   await expect(page.getByRole("heading", { name: "Positional depth" })).toBeVisible();
   await page.getByRole("link", { name: "Trade Analyzer" }).click();
-  await page.getByLabel("Roster-aware comparison").uncheck();
-  await expect(
-    page.getByLabel("A add asset").locator("option").nth(1),
-  ).toBeAttached();
-  await page.getByLabel("A add asset").selectOption({ index: 1 });
-  await page.getByLabel("B asset type").selectOption("pick");
-  await expect(
-    page.getByLabel("B add asset").locator("option").nth(1),
-  ).toBeAttached();
-  await page.getByLabel("B add asset").selectOption({ index: 1 });
+  const searchA = page.getByRole("combobox", { name: "A search" });
+  const searchB = page.getByRole("combobox", { name: "B search" });
+  const optionsA = page.getByRole("listbox", { name: "A search results" }).getByRole("option");
+  const optionsB = page.getByRole("listbox", { name: "B search results" }).getByRole("option");
+  await searchA.fill("DST");
+  await expect(optionsA.filter({ hasText: /D\/ST/ }).first()).toBeVisible();
+  await optionsA.filter({ hasText: /D\/ST/ }).first().click();
+  await searchB.fill("2027 9th");
+  await expect(page.getByText("No eligible assets match.")).toBeVisible();
+  await searchB.fill("2027 1st");
+  await optionsB.filter({ hasText: /2027/ }).first().click();
   await page.getByRole("button", { name: "Analyze trade" }).click();
   await expect(
     page.getByText("Absolute value difference", { exact: true }),
@@ -218,18 +219,45 @@ test("read-only launch roster and multi-asset trade", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Analyze trade" }),
   ).toBeDisabled();
-  await page.getByLabel("Roster-aware comparison").check();
-  await page.getByRole("combobox", { name: "Trade partner" }).selectOption({ index: 1 });
-  const a = page.getByLabel("A add asset");
-  const b = page.getByLabel("B add asset");
-  await expect(a.locator("option").nth(1)).toBeAttached();
-  const incomingA = await a.locator("option").nth(1).getAttribute("value");
-  const incomingB = await b.locator("option").nth(1).getAttribute("value");
-  await a.selectOption({ index: 1 });
-  await a.selectOption({ index: 1 });
+  const owner = page.getByRole("combobox", { name: "Your team", exact: true });
+  const other = page.getByRole("combobox", { name: "Trade partner" });
+  await owner.selectOption({ index: 1 });
+  await searchA.fill("2027");
+  await expect(optionsA.filter({ hasText: /2027/ }).first()).toBeVisible();
+  await optionsA.filter({ hasText: /2027/ }).first().click();
+  await searchB.fill("2028");
+  const ownedPick = optionsB.filter({ hasText: /2028/ }).first();
+  const ownedId = await ownedPick.getAttribute("data-asset-id");
+  await ownedPick.click();
+  const partial = page.waitForRequest(request => request.url().endsWith("/api/trades/evaluate"));
+  await page.getByRole("button", { name: "Analyze trade" }).click();
+  const partialBody = (await partial).postDataJSON();
+  expect(partialBody.league_id).toBeUndefined();
+  expect(partialBody.side_a[0].id).not.toBe(ownedId);
+  await expect(page.getByText("Absolute value difference", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Reset package" }).click();
+  await other.selectOption({ index: 1 });
+  const profile = (await (await page.request.get("/api/profile")).json()).profile;
+  const league = (await (await page.request.get("/api/leagues/" + profile.league_id)).json()).league;
+  const ownerId = Number(await owner.inputValue());
+  const otherId = Number(await other.inputValue());
+  const owns = (id: number, asset: string) => league.teams.find((team: { id: number }) => team.id === id).members
+    .some((member: { asset_id: string }) => member.asset_id === asset);
+  await searchA.click();
+  const aPlayers = optionsA.filter({ hasText: "Player / D/ST" });
+  const incomingA = (await aPlayers.first().getAttribute("data-asset-id"))!;
+  expect(owns(otherId, incomingA)).toBeTruthy();
+  await aPlayers.first().click();
+  await searchA.click();
+  await aPlayers.first().click();
   await expect(page.getByRole("alert")).toHaveText("That asset is already selected.");
-  await a.selectOption({ index: 2 });
-  await b.selectOption({ index: 1 });
+  await searchA.click();
+  await aPlayers.nth(1).click();
+  await searchB.click();
+  const bPlayers = optionsB.filter({ hasText: "Player / D/ST" });
+  const incomingB = (await bPlayers.first().getAttribute("data-asset-id"))!;
+  expect(owns(ownerId, incomingB)).toBeTruthy();
+  await bPlayers.first().click();
   const sent = page.waitForRequest(request => request.url().endsWith("/api/trades/evaluate"));
   await page.getByRole("button", { name: "Analyze trade" }).click();
   const body = (await sent).postDataJSON();
@@ -239,7 +267,7 @@ test("read-only launch roster and multi-asset trade", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: /roster impact/ }),
   ).toHaveCount(2);
-  const team = page.getByRole("combobox", { name: "Team", exact: true });
+  const team = page.getByRole("combobox", { name: "Your team", exact: true });
   const partner = page.getByRole("combobox", { name: "Trade partner" });
   const originalTeam = await team.inputValue();
   const originalPartner = await partner.inputValue();
@@ -261,9 +289,10 @@ test("zero published values show a zero preview without dividing by zero", async
     items: source.items.map((asset: object) => ({ ...asset, trade_value: 0 })),
   } }));
   await page.goto("/trade");
-  await page.getByLabel("Roster-aware comparison").uncheck();
-  await page.getByLabel("A add asset").selectOption({ index: 1 });
-  await page.getByLabel("B add asset").selectOption({ index: 2 });
+  await page.getByRole("combobox", { name: "A search" }).click();
+  await page.getByRole("listbox", { name: "A search results" }).getByRole("option").filter({ hasText: "Player / D/ST" }).first().click();
+  await page.getByRole("combobox", { name: "B search" }).click();
+  await page.getByRole("listbox", { name: "B search results" }).getByRole("option").filter({ hasText: "Player / D/ST" }).nth(1).click();
   await expect(page.getByText("0.00 preview", { exact: true })).toHaveCount(2);
   await expect(page.getByText("No positive model value on either side.")).toBeVisible();
   await expect(page.locator("meter")).toHaveCount(0);

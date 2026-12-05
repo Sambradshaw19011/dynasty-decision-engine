@@ -76,6 +76,8 @@ type OwnedPick = {
   round: number;
   slot: number | null;
   trade_value: number | null;
+  valuation_id?: string | null;
+  original_roster_id?: number;
 };
 type Member = {
   source_id: string;
@@ -148,6 +150,7 @@ type Leg = {
   label: string;
   value?: number | null;
   priceMethod?: string;
+  valuationId?: string;
   scenario?: Scenario;
 };
 type Trade = {
@@ -216,7 +219,7 @@ async function api<T>(
     throw new Error(payload.error?.detail || "Request unavailable");
   return payload as T;
 }
-function useData<T>(path: string | null) {
+function useData<T>(path: string | null, read = api<T>) {
   const [result, put] = useState<{
     path: string;
     data?: T;
@@ -226,7 +229,7 @@ function useData<T>(path: string | null) {
   useEffect(() => {
     if (!path) return;
     const abort = new AbortController();
-    api<T>(path, undefined, abort.signal)
+    read(path, undefined, abort.signal)
       .then((data) => {
         if (!abort.signal.aborted) put({ path, data });
       })
@@ -234,7 +237,7 @@ function useData<T>(path: string | null) {
         if (!abort.signal.aborted) put({ path, error: error.message });
       });
     return () => abort.abort();
-  }, [path, attempt]);
+  }, [path, attempt, read]);
   return {
     ...(result?.path === path ? result : {}),
     retry: () => {
@@ -1149,178 +1152,104 @@ function LeaguePage() {
     </>
   );
 }
-function Picker({
-  side,
-  team,
-  add,
-  pickMethod,
-  season,
-}: {
-  side: string;
-  team?: Team;
-  add: (leg: Leg) => void;
-  pickMethod: string;
-  season: number;
+async function readTradePicks(path: string, _body?: unknown, signal?: AbortSignal) {
+  const first = await api<PickPage>(path, undefined, signal);
+  const offsets = Array.from({ length: Math.ceil(first.total / 100) - 1 }, (_, i) => (i + 1) * 100);
+  const pages = await Promise.all(offsets.map(offset => api<PickPage>(path + "&offset=" + offset, undefined, signal)));
+  return { ...first, items: [first, ...pages].flatMap(page => page.items) };
+}
+
+function matchesTradeSearch(label: string, query: string) {
+  const words = (value: string) => value.toLowerCase().replace(/d\/st/g, "dst")
+    .replace(/(\d+)(st|nd|rd|th)\b/g, "$1").split(/[^a-z0-9]+/).filter(Boolean);
+  const terms = words(label);
+  return words(query).every(word => terms.some(term => /^\d+$/.test(word) ? term === word : term.startsWith(word)));
+}
+
+function Picker({ side, team, teams, add, pickMethod, season, picks }: {
+  side: string; team?: Team; add: (leg: Leg) => void; pickMethod: string; season: number;
+  teams: Team[];
+  picks: ReturnType<typeof useData<PickPage>>;
 }) {
-  const [kind, K] = useState<"asset" | "pick">("asset"),
-    [query, Q] = useState("");
-  const selectRef = useRef<HTMLSelectElement>(null);
+  const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(query.trim()), 200);
+    const timer = window.setTimeout(() => setDebounced(query.trim()), 180);
     return () => window.clearTimeout(timer);
   }, [query]);
-  const data = useData<Page<Asset>>(
-    team || kind !== "asset"
-      ? null
-      : "/assets?eligible=true&limit=15&search=" + encodeURIComponent(debounced),
-  );
-  const [year, Y] = useState(""),
-    [round, R] = useState("1"),
-    [scenario, S] = useState<Scenario>("round");
-  const picks = useData<PickPage>(
-    team || kind !== "pick"
-      ? null
-      : "/draft-picks?method=" + pickMethod + "&round=" + round + (year ? "&year=" + year : ""),
-  );
-  const options: Leg[] = team
-    ? kind === "asset"
-      ? team.members
-          .filter((m) => m.asset_id && m.trade_value != null)
-          .map((m) => ({
-            kind,
-            id: m.asset_id!,
-            label: [m.name, m.position, m.team, ageLabel(m.birth_date, season)].filter(Boolean).join(" · "),
-            value: m.trade_value,
-          }))
-      : team.picks
-          .filter((p) => p.trade_value != null)
-          .map((p) => ({
-            kind,
-            id: p.id,
-            value: p.trade_value,
-            priceMethod: p.slot != null || scenario === "round" ? "published" : undefined,
-            label:
-              p.year +
-              " R" +
-              p.round +
-              " · " +
-              (p.slot ?? "unknown slot · " + scenario),
-            ...(p.slot == null && scenario !== "round" ? { scenario } : {}),
-          }))
-    : kind === "asset"
-      ? (data.data?.items || []).map((a) => ({
-          kind,
-          id: a.asset_id,
-          label: [a.name, a.position, a.team, ageLabel(a.birth_date, season)].filter(Boolean).join(" · "),
-          value: a.trade_value,
-        }))
-      : (picks.data?.items || [])
-          .filter(
-            (p) =>
-              String(p.draft_year) === (year || String(picks.data?.years[0])),
-          )
-          .map((p) => ({ kind, id: p.id, value: p.trade_value, priceMethod: pickMethod,
-            label: pickName(p) + (p.value_range ? " · " + p.value_range.map(v => fmt(v)).join("–") : "") }));
-  const search = query.trim().toLowerCase();
-  const matches = (team || kind === "pick") && search
-    ? options.filter((option) => option.label.toLowerCase().includes(search))
-    : options;
-  const loaded = Boolean(team || (data.data && debounced === query.trim()) || picks.data);
-  return (
-    <div className="picker">
-      <div className="filters">
-        <label>
-          {side} asset type
-          <select
-            value={kind}
-            onChange={(e) => { K(e.target.value as Leg["kind"]); Q(""); }}
-          >
-            <option value="asset">Player or defense</option>
-            <option value="pick">Draft pick</option>
-          </select>
-        </label>
-          <label>
-            {side} search
-            <input
-              value={query}
-              placeholder="Search"
-              onChange={(e) => Q(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown" && loaded && matches.length) {
-                  e.preventDefault();
-                  selectRef.current?.focus();
-                }
-              }}
-            />
-          </label>
-        {team && kind === "pick" && (
-          <label>
-            {side} unknown-slot scenario
-            <select
-              value={scenario}
-              onChange={(e) => S(e.target.value as Scenario)}
-            >
-              {["round", "early", "mid", "late"].map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        {!team && kind === "pick" && (
-          <>
-            <label>
-              {side} year
-              <select
-                value={year || picks.data?.years[0] || ""}
-                onChange={(e) => Y(e.target.value)}
-              >
-                {picks.data?.years.map((y) => (
-                  <option key={y}>{y}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {side} round
-              <select value={round} onChange={(e) => R(e.target.value)}>
-                {(picks.data?.rounds || [1]).map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </label>
-          </>
-        )}
-      </div>
-      <label>
-        {side} add asset
-        <select
-          ref={selectRef}
-          value=""
-          onChange={(e) => {
-            const leg = options.find((o) => o.id === e.target.value);
-            if (leg) add(leg);
-          }}
-        >
-          <option value="">Choose an asset</option>
-          {(loaded ? matches : []).map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-        </select>
-      </label>
-      {!loaded && !data.error && !picks.error && <p role="status">Loading assets?</p>}
-      {loaded && !matches.length && <p role="status">No eligible assets match.</p>}
-      {!team && kind === "asset" && loaded && (data.data?.total ?? 0) > matches.length &&
-        <p className="trade-help">Showing {matches.length} matches. Refine the search for more specific results.</p>}
-      {(data.error || picks.error) && (
-        <p role="alert">{data.error || picks.error}</p>
-      )}
-      {picks.data && picks.data.status !== "current" && (
-        <p>Pick values are {picks.data.status}.</p>
-      )}
-    </div>
-  );
+  const defense = /^(dst|d\/st|defense|def)$/i.test(debounced);
+  const data = useData<Page<Asset>>(team || !open ? null : "/assets?eligible=true&limit=10&" +
+    (defense ? "pos=DST" : "search=" + encodeURIComponent(debounced)));
+  const current = debounced === query.trim();
+  const players: Leg[] = team ? team.members.flatMap<Leg>(member => member.asset_id && member.trade_value != null ? [{
+    kind: "asset", id: member.asset_id, value: member.trade_value,
+    label: [member.name, member.position, member.team, ageLabel(member.birth_date, season)].filter(Boolean).join(" · "),
+  }] : []).filter(leg => matchesTradeSearch(leg.label + (leg.label.includes("D/ST") ? " defense" : ""), query)) :
+    current ? (data.data?.items ?? []).map(asset => ({
+      kind: "asset", id: asset.asset_id, value: asset.trade_value,
+      label: [asset.name, asset.position, asset.team, ageLabel(asset.birth_date, season)].filter(Boolean).join(" · "),
+    })) : [];
+  const tier = query.toLowerCase().match(/\b(early|mid|late)\b/)?.[1] as Scenario | undefined;
+  const pickOptions: Leg[] = team ? team.picks.flatMap(pick => pick.trade_value != null ? [{
+    kind: "pick", id: pick.id, value: pick.trade_value,
+    priceMethod: pick.slot != null || !tier ? "published" : undefined,
+    scenario: pick.slot == null ? tier : undefined,
+    valuationId: pick.slot == null && tier ? `${pick.year}-${pick.round}-0-${tier}` : pick.valuation_id ?? undefined,
+    label: [pick.year + " R" + pick.round, pick.slot ? "Slot " + pick.slot : tier || "Unknown slot",
+      teams.find(owner => owner.id === pick.original_roster_id)?.name].filter(Boolean).join(" · "),
+  }] : []) : (picks.data?.items ?? []).map(pick => ({
+    kind: "pick", id: pick.id, value: pick.trade_value, priceMethod: pickMethod,
+    label: pickName(pick) + (pick.value_range ? " · " + pick.value_range.map(v => fmt(v)).join("–") : ""),
+  }));
+  const matches = pickOptions.filter(leg => matchesTradeSearch(
+    leg.label.replace(/\bR(\d+)/g, "R$1 round $1").replace(/\b(\d+)\.(\d+)\b/g, "$1.$2 round $1 slot $2") + " draft pick", query,
+  ));
+  const loading = !team && (!current || (!data.data && !data.error) || (!picks.data && !picks.error));
+  const error = !team && (data.error || picks.error);
+  const options = loading ? [] : [...players.slice(0, query.trim() ? 8 : 3), ...matches.slice(0, 8)];
+  const listId = "trade-options-" + side;
+  function choose(leg: Leg) {
+    add(leg);
+    setQuery("");
+    setOpen(false);
+    setActive(-1);
+  }
+  return <div className="picker trade-search">
+    <input type="search" role="combobox" aria-label={side + " search"} aria-autocomplete="list"
+      aria-expanded={open} aria-controls={open ? listId : undefined}
+      aria-activedescendant={open && options[active] ? listId + "-" + active : undefined}
+      placeholder="Add player, D/ST, or pick" value={query} maxLength={80}
+      onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
+      onBlur={() => { setOpen(false); setActive(-1); }}
+      onChange={e => { setQuery(e.target.value); setOpen(true); setActive(-1); }}
+      onKeyDown={e => {
+        if (e.key === "Escape") { setOpen(false); setActive(-1); }
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          setOpen(true);
+          if (options.length) {
+            const next = active < 0 ? (e.key === "ArrowDown" ? 0 : options.length - 1)
+              : (active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+            setActive(next);
+            requestAnimationFrame(() => document.getElementById(listId + "-" + next)?.scrollIntoView({ block: "nearest" }));
+          }
+        }
+        if (e.key === "Enter" && open && options[active]) { e.preventDefault(); choose(options[active]); }
+      }} />
+    {open && <div className="trade-dropdown">
+      <ul role="listbox" id={listId} aria-label={side + " search results"}>
+        {options.map((leg, i) => <li role="option" aria-selected={active === i} id={listId + "-" + i}
+          key={leg.kind + leg.id} data-asset-id={leg.id} onMouseDown={e => e.preventDefault()} onClick={() => choose(leg)}>
+          <span>{leg.label}</span><small>{leg.kind === "pick" ? "Pick" : "Player / D/ST"} · {leg.value == null || (leg.kind === "pick" && leg.priceMethod !== pickMethod) ? "Priced on analysis" : fmt(leg.value, 2)}</small>
+        </li>)}
+      </ul>
+      {loading && <p role="status">Searching…</p>}
+      {!options.length && !loading && !error && <p role="status">No eligible assets match.</p>}
+      {error && <p role="alert">{error}</p>}
+    </div>}
+  </div>;
 }
 function valueVerdict(left: number, right: number, band: number, leftName: string, rightName: string) {
   const scale = Math.max(left, right);
@@ -1332,12 +1261,10 @@ function valueVerdict(left: number, right: number, band: number, leftName: strin
 
 function TradePage() {
   const [params] = useSearchParams();
-  const { profile, publication: p, id, league, roster: a, setRoster, scope,
+  const { profile, publication: p, id, league, roster, setRoster, scope,
     simulationSelection, controls } = useLeague();
-  const [rosterMode, setRosterMode] = useState<boolean | null>(
-    params.has("asset") ? false : params.get("mode") === "rosters" ? true : null,
-  );
-  const mode = rosterMode ?? Boolean(id);
+  const [selectedA, setSelectedA] = useState<number | null>(params.get("mode") === "rosters" ? null : 0);
+  const a = league.data?.league.compatible ? selectedA ?? roster : 0;
   const [b, setPartner] = useState(0);
   const [fairness, setFairness] = useState("10");
   const band = Number(fairness);
@@ -1355,9 +1282,10 @@ function TradePage() {
   const teamA = teams.find(t => t.id === a);
   const teamB = teams.find(t => t.id === b);
   const compatible = Boolean(league.data?.league.compatible);
-  const pair = Boolean(mode && compatible && teamA && teamB && a !== b);
-  const leftName = mode && teamA ? teamA.name : "Team 1";
-  const rightName = mode && teamB ? teamB.name : "Team 2";
+  const pair = Boolean(compatible && teamA && teamB && a !== b);
+  const pickPool = useData<PickPage>(p && (!teamA || !teamB) ? "/draft-picks?method=" + pickMethod : null, readTradePicks);
+  const leftName = teamA?.name ?? "Team A";
+  const rightName = teamB?.name ?? "Team B";
 
   function invalidate() {
     request.current?.abort();
@@ -1371,12 +1299,10 @@ function TradePage() {
     setRight([]);
   }
   function swap() {
-    if (mode && !pair) return;
     invalidate();
-    if (mode) {
-      setRoster(b);
-      setPartner(a);
-    }
+    setSelectedA(b);
+    if (b) setRoster(b);
+    setPartner(a);
     setLeft(right);
     setRight(left);
   }
@@ -1394,12 +1320,13 @@ function TradePage() {
     (side === "left" ? setLeft : setRight)([...list, leg]);
   }
   async function submit() {
-    if (!p || !validBand || !left.length || !right.length || (mode && !pair)) return;
+    if (!p || !validBand || !left.length || !right.length) return;
     invalidate();
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
-    const serialize = ({ kind, id, scenario }: Leg) => ({ kind, id, scenario });
+    const serialize = ({ kind, id, scenario, valuationId }: Leg) =>
+      pair ? { kind, id, scenario } : { kind, id: valuationId ?? id };
     try {
       const out = await api<{ result: Trade }>("/trades/evaluate", {
         player_run_id: p.player_run_id,
@@ -1409,7 +1336,7 @@ function TradePage() {
         side_b: left.map(serialize),
         fairness_band: band / 100,
         pick_method: pickMethod,
-        ...(mode ? { league_id: id, roster_a: a, roster_b: b } : {}),
+        ...(pair ? { league_id: id, roster_a: a, roster_b: b } : {}),
       }, controller.signal);
       if (!controller.signal.aborted) setResult(out.result);
     } catch (e) {
@@ -1427,12 +1354,13 @@ function TradePage() {
       setError("This package no longer matches the selected rosters.");
       return;
     }
-    const mapLeg = (leg: Suggestion["legs"][number][number]): Leg =>
-      ({ id: leg.identity, kind: leg.kind, label: leg.name, value: leg.trade_value, priceMethod: "heuristic" });
+    const mapLeg = (team: Team, leg: Suggestion["legs"][number][number]): Leg =>
+      ({ id: leg.identity, kind: leg.kind, label: leg.name, value: leg.trade_value, priceMethod: "heuristic",
+        valuationId: leg.kind === "pick" ? team.picks.find(pick => pick.id === leg.identity)?.valuation_id ?? undefined : undefined });
     reset();
     setPickMethod("heuristic");
-    setLeft(item.legs[1].map(mapLeg));
-    setRight(item.legs[0].map(mapLeg));
+    setLeft(item.legs[1].map(leg => mapLeg(teamB, leg)));
+    setRight(item.legs[0].map(leg => mapLeg(teamA, leg)));
     document.getElementById("trade-builder-heading")?.focus();
   }
   const price = (leg: Leg) => leg.kind === "pick" && leg.priceMethod !== pickMethod ? null : leg.value ?? null;
@@ -1445,23 +1373,28 @@ function TradePage() {
   return <>
     <Heading title="Trade Analyzer" sub="Build a package for each team and compare its value and roster impact." />
     {!p ? <State {...profile} /> : <>
-      <div className="filters trade-controls">
-        <label>
-          <input type="checkbox" checked={mode} onChange={e => { setRosterMode(e.target.checked); reset(); }} />
-          {" "}Roster-aware comparison
-        </label>
-        {mode && teamA && <label>Team<select value={a} onChange={e => {
+      <div className="trade-team-selectors">
+        <label>Your team<select value={a} disabled={!compatible} onChange={e => {
           const next = Number(e.target.value);
-          setRoster(next);
-          if (next === b) setPartner(0);
-          reset();
+          setSelectedA(next);
+          if (next) setRoster(next);
+          setRight([]);
+          invalidate();
         }}>
-          {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select></label>}
-        {mode && teamA && <label>Trade partner<select value={b} onChange={e => { setPartner(Number(e.target.value)); reset(); }}>
-          <option value={0}>Choose a team</option>
+          <option value={0}>Team A (all assets)</option>
+          {teams.filter(t => t.id !== b).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select></label>
+        <label>Trade partner<select value={b} disabled={!compatible} onChange={e => {
+          setPartner(Number(e.target.value));
+          setLeft([]);
+          invalidate();
+        }}>
+          <option value={0}>Team B (all assets)</option>
           {teams.filter(t => t.id !== a).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select></label>}
+        </select></label>
+      </div>
+      <details className="trade-settings"><summary>Trade settings</summary>
+      <div className="filters trade-controls">
         <label>Fairness tolerance (%)<input type="number" min="0" max="50" step="any" value={fairness}
           aria-invalid={!validBand} aria-describedby="fairness-help"
           onChange={e => { setFairness(e.target.value); invalidate(); }} /></label>
@@ -1471,24 +1404,21 @@ function TradePage() {
         </select></label>
       </div>
       <p className="trade-help" id="fairness-help">Tolerance sets the maximum relative value difference for the selected band and recommendations.</p>
+      </details>
       {!validBand && <p role="alert">Enter a fairness tolerance between 0% and 50%.</p>}
-      {mode && (!id ? <p><Link to="/">Connect a league</Link> or turn off roster-aware comparison.</p> :
-        !league.data ? <State {...league} /> :
-        !compatible ? <Compatibility league={league.data.league} /> :
-        !pair && <p>Select a trade partner to build an ownership-aware package.</p>)}
-      {!mode && <p className="trade-help">Generic comparison uses the analytical publication. Ownership and roster impact are available in roster-aware mode.</p>}
-      <h2 id="trade-builder-heading" tabIndex={-1}>Trade builder</h2>
-      {init.data && !mode && <button onClick={() => add("left", {
+      {id && !league.data && <State {...league} />}
+      {league.data && !compatible && <Compatibility league={league.data.league} />}
+      {!pair && <p className="trade-help">Choose both rosters to include roster impact. Each selected roster limits what the other team can receive.</p>}
+      <h2 id="trade-builder-heading" className="trade-builder-heading" tabIndex={-1}>Trade builder</h2>
+      {init.data && !teamB && <button onClick={() => add("left", {
         kind: "asset", id: init.data!.asset.asset_id, label: init.data!.asset.name, value: init.data!.asset.trade_value,
-      })}>Add {init.data.asset.name} to Team 1</button>}
+      })}>Add {init.data.asset.name} to {leftName}</button>}
       <div className="grid trade-builder">
         {([{ side: "left", name: leftName, code: "A", legs: left, owner: teamB, total: leftTotal, update: setLeft },
            { side: "right", name: rightName, code: "B", legs: right, owner: teamA, total: rightTotal, update: setRight }] as const).map(side =>
           <Panel key={side.side} title={side.name + " receives"}>
-            <div className="trade-total"><span>{side.legs.length} {side.legs.length === 1 ? "asset" : "assets"}</span>
-              <strong>{!side.legs.length ? "No preview" : side.total == null ? "Analyze for total" : fmt(side.total, 2) + " preview"}</strong></div>
-            {(!mode || pair) && <Picker key={side.owner?.id ?? "generic"} side={side.code}
-              team={mode ? side.owner : undefined} add={leg => add(side.side, leg)} pickMethod={pickMethod} season={p.season_id} />}
+            <Picker key={side.owner?.id ?? "generic"} side={side.code} team={side.owner} teams={teams}
+              add={leg => add(side.side, leg)} pickMethod={pickMethod} season={p.season_id} picks={pickPool} />
             {!side.legs.length && <p className="trade-help">No assets added.</p>}
             <ul className="clean trade-assets">
               {side.legs.map(leg => <li key={leg.kind + leg.id}>
@@ -1496,27 +1426,36 @@ function TradePage() {
                 <button aria-label={"Remove " + leg.label} onClick={() => { side.update(side.legs.filter(l => l !== leg)); invalidate(); }}>Remove</button>
               </li>)}
             </ul>
+            <div className="trade-total"><span>{side.legs.length} {side.legs.length === 1 ? "asset" : "assets"}</span>
+              <strong>{!side.legs.length ? "No preview" : side.total == null ? "Analyze for total" : fmt(side.total, 2) + " preview"}</strong></div>
+
           </Panel>)}
       </div>
       <div className="trade-balance">
         <p><strong>Published-value preview</strong></p>
-        {previewAvailable && total > 0 && <meter aria-label={leftName + " share of preview value"}
-          min={0} max={100} value={100 * (leftTotal ?? 0) / total} />}
+        {previewAvailable && left.length > 0 && right.length > 0 && total > 0 && <>
+          <div className="trade-balance-labels">
+            <span>{leftName} · {percent(leftTotal / total)}</span>
+            <span>{rightName} · {percent(rightTotal / total)}</span>
+          </div>
+          <meter aria-label={leftName + " share of preview value"}
+            min={0} max={100} value={100 * leftTotal / total} />
+        </>}
         <p aria-live="polite">{!left.length || !right.length ? "Add assets to both sides to compare a package." :
           !previewAvailable ? "Analyze to price the selected pick scenarios and compare both sides." :
           validBand ? valueVerdict(leftTotal, rightTotal, band, leftName, rightName) : "Enter a valid tolerance to compare values."}</p>
         <div className="filters">
-          <button className="primary" disabled={busy || !left.length || !right.length || !validBand || (mode && !pair)}
-            onClick={submit}>{busy ? "Analyzing…" : "Analyze trade"}</button>
-          <button disabled={(!left.length && !right.length) || (mode && !pair)} onClick={swap}>
-            {mode ? "Swap teams and packages" : "Swap packages"}
+          <button className="primary" disabled={busy || !left.length || !right.length || !validBand}
+            onClick={submit}>{busy ? "Analyzing…" : "Analyze trade impact"}</button>
+          <button disabled={(!left.length && !right.length)} onClick={swap}>
+            {a || b ? "Swap teams and packages" : "Swap packages"}
           </button>
           <button disabled={!left.length && !right.length} onClick={reset}>Reset package</button>
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
           {result && (
-            <Panel title={result.assessment}>
+            <Panel title={pair ? "Before and after analysis" : result.assessment}>
               <div className="metrics">
                 <Metric
                   label={leftName + " receives"}
@@ -1599,7 +1538,7 @@ function TradePage() {
               ))}
             </Panel>
           )}
-      {mode && compatible && <>
+      {compatible && teamA && <>
         <TradeContext teamId={a} />
         {id && validBand && <TradeSuggestions key={`${scope}:${a}:${b}:${band}`} leagueId={id} rosterA={a} rosterB={b}
           bracket={simulationSelection?.bracket ?? "unconfirmed"} seed={simulationSelection?.seed ?? (controls.seed || "42")}

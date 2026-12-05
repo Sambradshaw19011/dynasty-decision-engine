@@ -13,9 +13,11 @@ test("fixture season outlook, strategy and paired trades at desktop and mobile w
   await page.getByLabel("Sort teams").selectOption("championship");
   await expect(page.getByText("Playoff source is confirmed scenario", { exact: false })).toBeVisible();
   await page.getByRole("link", { name: "Trade Analyzer" }).click();
+  await page.getByRole("combobox", { name: "Your team" }).selectOption({ index: 1 });
   await page.getByText("Final record and seed distributions").click();
   await expect(page.getByRole("columnheader", { name: "Seed", exact: true })).toBeVisible();
   await page.getByRole("combobox", { name: "Trade partner" }).selectOption("2");
+  await page.getByText("Trade settings", { exact: true }).click();
   await page.getByLabel("Fairness tolerance (%)").fill("25");
   await page.getByRole("button", { name: "Generate recommendations" }).click();
   await expect(page.getByText("eligible packages", { exact: false })).toBeVisible();
@@ -62,7 +64,9 @@ test("configured league season outlook and trade recommendations", async ({ page
   await expect(page.getByRole("heading", { name: "Standings and probabilities" })).toBeVisible({ timeout: 45000 });
   await expect(page.getByText("Playoff source is confirmed scenario", { exact: false })).toBeVisible();
   await page.getByRole("link", { name: "Trade Analyzer" }).click();
+  await page.getByRole("combobox", { name: "Your team" }).selectOption({ index: 1 });
   await page.getByRole("combobox", { name: "Trade partner" }).selectOption({ index: 1 });
+  await page.getByText("Trade settings", { exact: true }).click();
   await page.getByLabel("Fairness tolerance (%)").fill("25");
   await page.getByRole("button", { name: "Generate recommendations" }).click();
   await expect(page.getByText("eligible packages", { exact: false })).toBeVisible({ timeout: 45000 });

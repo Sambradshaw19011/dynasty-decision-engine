@@ -453,7 +453,8 @@ function useLeagueState() {
   }
   function runSimulation() {
     if (!scope || !league.data?.league.compatible) return;
-    const query = new URLSearchParams({ ...controls, publication: scope });
+    const query = new URLSearchParams({ trials: controls.trials, seed: controls.seed, publication: scope });
+    if (controls.bracket !== "auto") query.set("bracket", controls.bracket);
     const path = `/leagues/${id}/season-outlook?${query}`;
     if (simulationSelection?.path === path) simulation.retry();
     else setSimulationRequest({ scope, path, bracket: controls.bracket, seed: controls.seed });
@@ -1874,7 +1875,8 @@ function TradeSuggestions({ leagueId, rosterA, rosterB, bracket, seed, strategyT
   load: (item: Suggestion) => void; selected: Suggestion | null;
 }) {
   const params = new URLSearchParams({ roster_a: String(rosterA), roster_b: String(rosterB),
-    bracket, seed, fairness: String(fairness / 100) });
+    seed, fairness: String(fairness / 100) });
+  if (bracket !== "auto") params.set("bracket", bracket);
   if (strategyTrials) params.set("strategy_trials", String(strategyTrials));
   const path = "/leagues/" + leagueId + "/trade-recommendations?" + params;
   const [requested, setRequested] = useState(false);
@@ -1980,14 +1982,15 @@ function OverviewSimulation() {
           </div>
         </details>
       </form>
-      {rules?.mode ? <p>Sleeper playoff seeding: {rules.mode === "fixed" ? "Default (fixed bracket)" : "Re-seed"}.</p> :
+      {!rules ? <p>Restart the API to import Sleeper playoff settings automatically. Regular-season simulations are available.</p> :
+        rules.mode ? <p>Sleeper playoff seeding: {rules.mode === "fixed" ? "Default (fixed bracket)" : "Re-seed"}.</p> :
         <p>Sleeper's seeding mode is unresolved. Qualification and championship availability are reported separately.</p>}
     </Panel>
     {selection && (!d ? <State {...data} /> :
       <Panel title="Standings and probabilities">
         {d.simulation.qualification_limitation && <p className="notice">Qualification: {d.simulation.qualification_limitation}</p>}
-        {(d.simulation.championship_limitation ?? d.simulation.playoff_limitation) &&
-          <p className="notice">Championship: {d.simulation.championship_limitation ?? d.simulation.playoff_limitation}</p>}
+        {d.simulation.championship_limitation && <p className="notice">Championship: {d.simulation.championship_limitation}</p>}
+        {!rules && d.simulation.playoff_limitation && <p className="notice">{d.simulation.playoff_limitation}</p>}
         <p>{d.simulation.playoff_source && <>Playoff source: {d.simulation.playoff_source}. </>}Parentheses show 95% simulation sampling intervals.</p>
         {teams.length > 0 && teams.every(row => row.playoffs) && <Chart unit="Playoff chance (%)"
           data={teams.map(row => ({ label: row.name, value: 100 * (row.playoffs?.probability ?? 0) }))} />}

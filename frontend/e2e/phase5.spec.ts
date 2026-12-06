@@ -1,6 +1,36 @@
 import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 
+test("simulation and recommendations use the legacy server defaults when bracket is automatic", async ({ page }) => {
+  test.skip(process.env.PLAYWRIGHT_LIVE === "1", "Simulates the earlier API contract.");
+  await page.route("**/api/leagues/*/analysis?*", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    delete data.league.playoff_rules;
+    await route.fulfill({ response, json: data });
+  });
+  for (const endpoint of ["season-outlook", "trade-recommendations"]) {
+    await page.route(`**/api/leagues/*/${endpoint}?*`, async route => {
+      const bracket = new URL(route.request().url()).searchParams.get("bracket");
+      if (bracket === "auto") {
+        await route.fulfill({ status: 422, json: { error: { detail: "Check the request fields" } } });
+      } else await route.continue();
+    });
+  }
+  await page.goto("/");
+  await expect(page.getByText(/Restart the API to import Sleeper playoff settings/)).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Playoff bracket confirmation" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Run simulation" }).click();
+  await expect(page.getByRole("heading", { name: "Standings and probabilities" })).toBeVisible();
+  await page.getByRole("link", { name: "Trade Analyzer" }).click();
+  await page.getByRole("combobox", { name: "Your team" }).selectOption("1");
+  await page.getByRole("combobox", { name: "Trade partner" }).selectOption("2");
+  await page.getByText("Trade settings", { exact: true }).click();
+  await page.getByLabel("Fairness tolerance (%)").fill("25");
+  await page.getByRole("button", { name: "Generate recommendations" }).click();
+  await expect(page.getByText("eligible packages", { exact: false })).toBeVisible();
+});
+
 test("fixture season outlook, strategy and paired trades at desktop and mobile widths", async ({ page }) => {
   test.skip(process.env.PLAYWRIGHT_LIVE === "1", "This scenario uses the explicit Phase 5 fixture.");
   await mkdir("test-results/screenshots", { recursive: true });

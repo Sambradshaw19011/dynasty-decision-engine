@@ -5,9 +5,10 @@ from math import isfinite
 from statistics import median
 from time import perf_counter
 
-from .analysis import SLOTS, analyze_league
+from .analysis import SLOTS
 from .data import DataError, starter_slots, team_code
 from .risk import forecast_risk, histories
+from .strategy import strategy
 
 
 def nfl_schedule(db, season):
@@ -124,19 +125,20 @@ def load_context(db, source, league, snapshot):
         raise DataError("Best-ball lineup rules are unsupported", 422, "unsupported_rules")
     median_game = bool(settings.get("league_average_match"))
     division_count = settings.get("divisions") or 0
-    playoff_size = settings.get("playoff_teams") or 0
+    raw_size = settings.get("playoff_teams")
+    playoff_size = raw_size if type(raw_size) is int else 0
     divisions = {team["id"]: team.get("division") for team in league["teams"]} if division_count else {}
-    if division_count and (None in divisions.values() or len(set(divisions.values())) != division_count
-                           or division_count > playoff_size or (playoff_size != 6 and division_count != 4)):
-        raise DataError("Division memberships or playoff seeding rules are unsupported", 422, "unsupported_rules")
+    rules = league["playoff_rules"]
+    if rules["qualification_reason"]:
+        divisions = {}
     if raw.get("status") not in ("in_season", "complete"):
         raise DataError("The league is outside its scheduled season", 422, "offseason")
     slots = starter_slots(raw["roster_positions"])
     if not slots or len(slots) > 25 or any(slot not in SLOTS for slot in slots):
         raise DataError("Starter configuration is unsupported", 422, "unsupported_slots")
-    start = settings.get("start_week") or 1
+    start = settings.get("start_week")
     playoff_start = settings.get("playoff_week_start")
-    if not isinstance(playoff_start, int) or not 1 <= start < playoff_start <= 19:
+    if type(start) is not int or type(playoff_start) is not int or not 1 <= start < playoff_start <= 19:
         raise DataError("League regular-season boundaries are unavailable", 422, "unsupported_rules")
     teams = [team["id"] for team in league["teams"]]
     if not 2 <= len(set(teams)) == len(teams) <= 32 or any(len(team["members"]) > 100 for team in league["teams"]):
@@ -190,84 +192,26 @@ def load_context(db, source, league, snapshot):
     profiles = forecast_risk(assets, records, schedule, cutoff, prediction_week)
     if set(weeks) - completed and not profiles:
         raise DataError("No weekly scoring evidence is available", 422, "missing_projections")
-    actual_playoffs = running_bracket = None
-    if (raw["status"] == "complete" or observed >= playoff_start) and playoff_size:
+    actual_playoffs = running_bracket = observed_qualifiers = None
+    if (raw["status"] == "complete" or observed >= playoff_start - 1) and playoff_size:
         bracket = source.get(f"league/{league_id}/winners_bracket")
         finals = [game for game in bracket if game.get("p") == 1 or playoff_size == 2 and game.get("r") == 1]
         qualified = {game[field] for game in bracket for field in ("t1", "t2") if game.get(field) in teams}
+        if len(qualified) == playoff_size:
+            observed_qualifiers = qualified
         if len(finals) == 1 and len(qualified) == playoff_size and finals[0].get("w") in qualified:
             actual_playoffs = {"qualified": qualified, "champion": finals[0]["w"]}
-        elif raw["status"] == "in_season":
+        elif raw["status"] == "in_season" and rules["single_week"]:
             running_bracket = fixed_bracket(bracket, teams, playoff_size, playoff_start, observed)
     return {
         "regular": regular, "completed": completed, "observed_through": observed, "nfl": schedule,
         "profiles": profiles, "injuries": latest_injuries(db, season, prediction_week, profiles, assets),
         "slots": slots, "playoff_start": playoff_start, "playoff_size": playoff_size, "actual_playoffs": actual_playoffs,
-        "running_bracket": running_bracket,
+        "running_bracket": running_bracket, "observed_qualifiers": observed_qualifiers, "playoff_rules": rules,
         "median_game": median_game, "divisions": divisions,
-        "single_week_playoffs": settings.get("playoff_round_type") in (None, 0),
+        "single_week_playoffs": rules["single_week"],
         "roster_capacity": sum(slot not in ("IR", "TAXI") for slot in raw["roster_positions"]),
         "published_at": profile.get("published_at"), "scoring_settings_id": profile["scoring_settings_id"],
         "model_cutoff": cutoff, "player_run_id": profile["player_run_id"],
         "input_seconds": round(perf_counter()-start_time, 4),
     }
-
-
-def strategy(league, snapshot, simulation=None, profiles=None, *, contender=.65, rebuild=.25):
-    report = analyze_league(league, snapshot)
-    odds = {row["team_id"]: row for row in (simulation or {}).get("teams", [])}
-    members = {team["id"]: team["members"] for team in league["teams"]}
-    pick_values = [team["draft_value"] for team in report["teams"] if team["draft_value"] is not None]
-    for team in report["teams"]:
-        season = team["horizons"][0]
-        rank = season["league_rank"]
-        result = odds.get(team["team_id"], {})
-        qualification = result.get("playoffs")
-        championship = result.get("championship")
-        completeness = season["filled"] / max(1, season["slots"])
-        factors = []
-        reasons = []
-        if qualification:
-            factors.extend([(.27, qualification["probability"]), (.08, championship["probability"])])
-            reasons.append(f"Playoff chance {qualification['probability']:.0%} and title chance {championship['probability']:.0%}")
-        if rank is not None and season["ranked_teams"] > 1:
-            factors.append((.35, 1-(rank-1)/(season["ranked_teams"]-1)))
-            reasons.append(f"Current starters rank {rank} of {season['ranked_teams']} covered teams")
-        factors.append((.12, completeness))
-        required = sum(depth["required"] for depth in team["depth"])
-        if required:
-            uncovered = sum(max(0, depth["required"]-depth["active"]) for depth in team["depth"])
-            factors.append((.03, 1-uncovered/required))
-        if team["horizons"][1]["league_rank"] is not None and season["ranked_teams"] > 1:
-            future = team["horizons"][1]
-            factors.append((.07, 1-(future["league_rank"]-1)/max(1, future["ranked_teams"]-1)))
-            reasons.append(f"Next-season starters rank {future['league_rank']} of {future['ranked_teams']} covered teams")
-        known_ages = sum(team["age_distribution"].values())
-        if known_ages:
-            younger = team["age_distribution"]["Under 25"]
-            factors.append((.03, younger/known_ages))
-            reasons.append(f"{younger} of {known_ages} known ages are under 25")
-        if (team["draft_value"] is not None and not team["unpriced_picks"] and not league["unknown_pick_ownership"]
-                and max(pick_values, default=0) > 0):
-            factors.append((.05, team["draft_value"]/max(pick_values)))
-        score = sum(weight*value for weight, value in factors)/sum(weight for weight, _ in factors)
-        risk = [profiles[m["asset_id"]] for m in members[team["team_id"]]
-                if profiles and m["asset_id"] in profiles and m["status"] not in ("IR", "Taxi")]
-        confidence = ("limited" if rank is None or team["unpriced_picks"] or league["unknown_pick_ownership"]
-                      or not qualification or (result and result["vacant_slot_weeks"]) else "covered")
-        classification = ("insufficient coverage" if rank is None else "contender" if score >= contender
-                          else "rebuilder" if score <= rebuild else "middle / retool")
-        directions = {
-            "contender": "Prioritize near-term starter upgrades and maintain injury depth.",
-            "rebuilder": "Prioritize future production and draft assets.",
-            "middle / retool": "Target thin positions while preserving future flexibility.",
-            "insufficient coverage": "Review missing roster or projection data before choosing a direction.",
-        }
-        reasons.append(f"{season['filled']} of {season['slots']} projected starter slots filled")
-        if team["draft_value"] is None or team["unpriced_picks"]:
-            reasons.append("Draft capital coverage is incomplete")
-        team.update(classification=classification, score=score if rank is not None else None,
-                    confidence=confidence, reasons=reasons, direction=directions[classification],
-                    projected_weekly_volatility=float(sum(r["volatility"] for r in risk)/len(risk)) if risk else None,
-                    risk_sample=len(risk))
-    return report

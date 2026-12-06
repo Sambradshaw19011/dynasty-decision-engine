@@ -5,10 +5,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .analysis import evaluate_trade
+from .analysis import evaluate_trade, exchange
 from .data import DataError
 from .risk import availability
 from .season import lineup, simulate
+from .strategy import strategy, strategy_summary
 
 
 def packages(team, snapshot, profiles):
@@ -34,19 +35,7 @@ def packages(team, snapshot, profiles):
             for size in (1, 2) for group in combinations(legs, size)]
 
 
-def exchange(team, outgoing, incoming, other):
-    players = {key for kind, key, _ in outgoing if kind == "asset"}
-    picks = {key for kind, key, _ in outgoing if kind == "pick"}
-    gained_players = {key for kind, key, _ in incoming if kind == "asset"}
-    gained_picks = {key for kind, key, _ in incoming if kind == "pick"}
-    return dict(team,
-                members=[row for row in team["members"] if row["asset_id"] not in players]
-                + [dict(row, status="Bench") for row in other["members"] if row["asset_id"] in gained_players],
-                picks=[row for row in team["picks"] if row["id"] not in picks]
-                + [dict(row, current_roster_id=team["id"]) for row in other["picks"] if row["id"] in gained_picks])
-
-
-def recommend(league, snapshot, context, a_id, b_id, fairness, trials, seed, bracket, strategy_rows):
+def recommend(league, snapshot, context, a_id, b_id, fairness, trials, seed, bracket, strategy_rows, strategy_trials=None):
     teams = {team["id"]: team for team in league["teams"]}
     if a_id == b_id or a_id not in teams or b_id not in teams:
         raise DataError("Select two distinct league rosters", 422, "invalid_rosters")
@@ -127,20 +116,27 @@ def recommend(league, snapshot, context, a_id, b_id, fairness, trials, seed, bra
         swapped = dict(league, teams=[{a_id: after_a, b_id: after_b}.get(t["id"], t) for t in league["teams"]])
         new = simulate(swapped, context, trials, seed, bracket, include_trials=True)
         new_odds = {row["team_id"]: row for row in new["teams"]}
+        strategy_simulation = (new if strategy_trials == trials else
+                               simulate(swapped, context, strategy_trials, seed, bracket)) if strategy_trials else None
+        after_strategy = {row["team_id"]: row for row in strategy(swapped, snapshot, strategy_simulation)["teams"]}
+        for rid, impact_row in zip((a_id, b_id), comparison["teams"]):
+            if rid in strategies:
+                impact_row["strategy"] = {"before": strategy_summary(strategies[rid]),
+                                          "after": strategy_summary(after_strategy[rid])}
         changes = []
         for rid in (a_id, b_id):
             row = {}
             for name in ("playoffs", "championship", "expected_wins"):
                 old_value, new_value = before_odds[rid][name], new_odds[rid][name]
-                if old_value is None:
+                if old_value is None or new_value is None:
                     row[name] = None
                     continue
                 delta = new["_samples"][rid][name].astype(float)-baseline["_samples"][rid][name]
                 row[name] = {"before": old_value, "after": new_value, "delta": float(delta.mean()),
                              "paired_sampling_se": float(delta.std(ddof=1)/sqrt(trials))}
             changes.append(row)
-        impact = sum((row["playoffs"]["delta"] + row["championship"]["delta"])
-                     for row in changes if row["playoffs"] is not None)
+        impact = sum(row[key]["delta"] for row in changes for key in ("playoffs", "championship")
+                     if row[key] is not None)
         items.append(dict(comparison, score=score+10*impact, base_score=score, weekly_points_change=immediate,
                           dynasty_value_change=dynasty, strategy_fit=fit, paired_outcomes=changes,
                           trial_count=trials, seed=seed))

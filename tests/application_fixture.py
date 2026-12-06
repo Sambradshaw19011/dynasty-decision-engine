@@ -66,8 +66,8 @@ class FixtureSleeper:
             return [dict(roster_id=1,matchup_id=1,points=100.5,custom_points=None),
                     dict(roster_id=2,matchup_id=1,points=90,custom_points=101)]
         if path.endswith("/rosters"):
-            return [dict(roster_id=1,owner_id="owner1",players=["1","2","5","BUF"],starters=["1","5","BUF"]),
-                    dict(roster_id=2,owner_id="owner2",players=["7","8","11","12"],starters=["7","11","12"])]
+            return [dict(roster_id=1,owner_id="owner1",players=["1","2","5","BUF"],starters=["1","0","5","BUF"]),
+                    dict(roster_id=2,owner_id="owner2",players=["7","8","11","12"],starters=["7","0","11","12"])]
         if path.endswith("/users"):
             return [dict(user_id="owner1",display_name="East"),dict(user_id="owner2",display_name="West")]
         if path.endswith(("/drafts","/traded_picks")):
@@ -77,7 +77,9 @@ class FixtureSleeper:
         league=dict(league_id="100", sport="nfl", season="2026", name="Fixture League",
                     total_rosters=2,roster_positions=["QB","SUPER_FLEX","K","DEF","BN"],
                     scoring_settings={"rec":1,"bonus_rec_te":1},
-                    status="in_season",settings={"draft_rounds":1,"playoff_teams":2,"playoff_week_start":15})
+                    status="in_season",settings={"draft_rounds":1,"playoff_teams":2,"playoff_week_start":15,
+                                                  "reserve_slots":0,"taxi_slots":0,"playoff_seed_type":0,"playoff_round_type":0,
+                                                  "divisions":0,"league_average_match":0,"start_week":1})
         return [league] if "/leagues/" in path else league
 
 

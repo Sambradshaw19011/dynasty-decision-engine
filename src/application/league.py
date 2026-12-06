@@ -25,6 +25,8 @@ def import_leagues(source, username, league_id, season):
         league=source.get(f"league/{league_id}")
         if league.get("sport")!="nfl":
             raise DataError("Select an NFL Sleeper league",422,"unsupported_league")
+        if season is not None and str(league.get("season")) != str(season):
+            raise DataError("The league ID does not belong to the requested season",422,"league_season_mismatch")
         return [{"id":league_id,"name":league.get("name"),"season":league.get("season")}]
     user=source.get(f"user/{username}")
     return [{"id":row["league_id"],"name":row.get("name"),"season":row.get("season")}
@@ -74,6 +76,68 @@ def owned_picks(teams, rounds, season, trades, drafts, picks, pricing=True):
     return result,len(unresolved)
 
 
+def roster_layout(roster, positions, settings):
+    """Build display membership and capacity without changing analytical members."""
+    def ids(field):
+        return list(dict.fromkeys(str(p) for p in roster.get(field) or [] if p and str(p) != "0"))
+
+    raw_starters = roster.get("starters")
+    starters = [str(p) if p and str(p) != "0" else None for p in raw_starters] if isinstance(raw_starters, list) else None
+    starter_ids = {p for p in starters or [] if p is not None}
+    reserve = ids("reserve")
+    taxi = [p for p in ids("taxi") if p not in reserve]
+    inactive = set(reserve + taxi)
+    active = [p for p in dict.fromkeys(ids("players") + [p for p in starters or [] if p]) if p not in inactive]
+    bench = [p for p in active if p not in starter_ids]
+    start_positions = [slot for slot in positions if slot not in {"BN", "IR", "TX", "TAXI"}]
+    assigned = len(starter_ids - inactive) if starters is not None and len(starters) >= len(start_positions) else None
+
+    def capacity(key, labels):
+        configured = settings.get(key)
+        if type(configured) is int and configured >= 0:
+            return configured
+        return sum(slot in labels for slot in positions) or None
+
+    return {
+        "starting_positions": start_positions, "starters": starters, "bench": bench,
+        "ir": reserve, "taxi": taxi,
+        "capacity": {
+            "active": {"used": len(active), "total": len(start_positions) + positions.count("BN")},
+            "starting": {"used": assigned, "total": len(start_positions)},
+            "bench": {"used": len(bench) if starters is not None and len(starters) == len(start_positions) else None,
+                      "total": positions.count("BN")},
+            "ir": {"used": len(reserve), "total": capacity("reserve_slots", {"IR"})},
+            "taxi": {"used": len(taxi), "total": capacity("taxi_slots", {"TX", "TAXI"})},
+        },
+    }
+
+
+def playoff_rules(settings, teams):
+    """Normalize public Sleeper settings, keeping unknown codes explicit."""
+    keys = ("playoff_seed_type", "playoff_round_type", "playoff_teams",
+            "playoff_week_start", "divisions", "league_average_match", "start_week")
+    fields = {key: settings.get(key) for key in keys}
+    size = fields["playoff_teams"]
+    divisions = fields["divisions"]
+    membership = {team["division"] for team in teams}
+    valid_divisions = (divisions == 0 or type(divisions) is int and
+                       None not in membership and len(membership) == divisions
+                       and type(size) is int and 0 < divisions <= size)
+    qualification_reason = None
+    if type(size) is not int or size not in (2, 4, 5, 6, 7, 8) or size > len(teams):
+        qualification_reason = "Sleeper playoff field size is missing or unsupported."
+    elif not valid_divisions:
+        qualification_reason = "Sleeper division settings or memberships are unavailable or unsupported."
+    elif fields["league_average_match"] not in (0, 1):
+        qualification_reason = "Sleeper median-game setting is unavailable or unsupported."
+    seed_type = fields["playoff_seed_type"]
+    # Sleeper's web settings label 0 Default and 1 Re-seed.
+    mode = {0: "fixed", 1: "reseed"}.get(seed_type) if type(seed_type) is int else None
+    return {"source": "Sleeper league settings", "fields": fields, "mode": mode,
+            "single_week": fields["playoff_round_type"] == 0,
+            "qualification_reason": qualification_reason}
+
+
 def league_data(source, warehouse, league_id, snapshot):
     league=source.get(f"league/{league_id}")
     if league.get("sport")!="nfl":
@@ -97,6 +161,7 @@ def league_data(source, warehouse, league_id, snapshot):
     picks,unknown_owners=owned_picks([r["roster_id"] for r in raw],min(8,int(league["settings"].get("draft_rounds",0))),
         int(league["season"]),trades,drafts,snapshot["picks"],not mismatch)
     teams=[]
+    league_metadata = league.get("metadata") or {}
     for roster in raw:
         rid=roster["roster_id"]
         members=[]
@@ -111,12 +176,23 @@ def league_data(source, warehouse, league_id, snapshot):
             members.append(dict(source_id=pid,asset_id=canonical,name=item["name"] if item else pid,status=status,
                 mapping="priced" if item and item["trade_eligible"] else "unpriced" if canonical else "unmapped",
                 position=item["position"] if item else None,
+                team=item.get("team") if item else None, birth_date=item.get("birth_date") if item else None,
                 trade_value=item["trade_value"] if item and item["trade_eligible"] and not mismatch else None))
         standing = roster.get("settings") or {}
+        division = standing.get("division")
+        division_name = (
+            league_metadata.get(f"division_{division}") or f"Division {division}"
+            if division and league["settings"].get("divisions") else None
+        )
         record = {field: standing[field] for field in ("wins", "losses", "ties")
                   if isinstance(standing.get(field), int)}
         teams.append(dict(id=rid,name=users.get(roster.get("owner_id")) or f"Roster {rid}",members=members,picks=picks[rid],
-                          sleeper_record=record if len(record)==3 else None, division=standing.get("division")))
+                          sleeper_record=record if len(record)==3 else None, division=division,
+                          division_name=division_name,
+                          layout=roster_layout(roster, league["roster_positions"], league["settings"])))
     return {"id":league_id,"name":league.get("name") or "Sleeper league","season":int(league["season"]),
             "compatible":not mismatch,"differences":mismatch,"teams":teams,"unknown_pick_ownership":unknown_owners,
+            "scoring_settings":league.get("scoring_settings") or {},
+            "roster_positions":league["roster_positions"],
+            "playoff_rules":playoff_rules(league["settings"], teams), "season_status": league.get("status"),
             "drafts":[{"year":d.get("season"),"status":d.get("status"),"type":d.get("type")} for d in drafts]}

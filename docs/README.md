@@ -12,3 +12,5 @@
 - [Phase 4 application](phase4-application.md) contains local startup, the demo walkthrough, API and deployment instructions.
 
 - [Phase 5 analytics](phase-5-completion.md) covers season simulation, strategy, trade suggestions, risk, pick pricing and acceptance results.
+
+- [Phase 6 completion report](phase-6/completion-report.md) links system verification, warehouse and model evidence, deployment operations, and senior project materials.

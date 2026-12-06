@@ -19,10 +19,15 @@ See [docs/architecture.md](docs/architecture.md), [docs/data_sources.md](docs/da
 | 3 | Player projection and valuation publications, including kickers and team defenses |
 | 4 | Read-only league import, rankings, rookie pick valuation and trade evaluation |
 | 5 | Season simulations, postseason odds, team strategy, trade recommendations, player risk and heuristic rookie pick scenarios |
-| 6 | Final production deployment and project submission |
+| 6 | System verification, release preparation and senior project materials |
 
-For the local application command, environment variables, analytics API and
-acceptance checks, see [Phase 5 implementation and verification](docs/phase-5-completion.md).
+See the [Phase 6 completion report](docs/phase-6/completion-report.md),
+[user guide](docs/phase-6/user-guide.md), and [deployment runbook](docs/phase-6/deployment-runbook.md).
+Connect a public Sleeper league once on **League Overview**. The selection
+follows you to **Roster** and **Trade Analyzer**. League Overview also runs
+simulations and shows standings and strategy. Trade Analyzer builds packages
+and shows team context and recommendations. See the
+[UI relocation map and desktop/mobile screenshots](docs/phase-6/ui-refinement.md).
 
 The preserved exploration notebooks are:
 
@@ -34,8 +39,8 @@ The preserved exploration notebooks are:
 ### Requirements
 
 - Python 3.11 or newer
+- Node.js 22 and npm
 - Git
-- VS Code (recommended)
 
 ### Create and activate a virtual environment
 
@@ -55,19 +60,55 @@ source .venv/bin/activate
 
 ```bash
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -c requirements-phase3.txt -r requirements.txt -r requirements-app.txt
 ```
 
-Copy `.env.example` to `.env` and add the backend credentials for the database
-you are authorized to use. Git ignores `.env`. The Playwright fixture works
-without live credentials.
+Copy the server environment template and configure the authorized warehouse.
+The browser fixture works without a warehouse.
 
-### Verify the setup
+**Windows PowerShell**
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+python -m uvicorn src.application.api:app --host 127.0.0.1 --port 8174
+```
+
+**macOS/Linux**
 
 ```bash
-python -m src.main
-pytest
+test -f .env || cp .env.example .env
+npm --prefix frontend ci
+npm --prefix frontend run build
+python -m uvicorn src.application.api:app --host 127.0.0.1 --port 8174
 ```
+
+Open [the application](http://127.0.0.1:8174). Verify the process at
+`/api/health` and warehouse readiness at `/api/ready`. A readiness error can
+indicate missing credentials, an unavailable warehouse or an unpublished
+scoring profile. If the root returns 404, build the frontend before starting
+FastAPI. Use a different loopback port when 8174 is occupied.
+FastAPI serves the browser build and API from the same origin. The application
+uses the backend variables `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+`APP_SCORING_SETTINGS_ID` and `APP_ALLOWED_ORIGINS` are optional.
+
+### Test
+
+```sh
+python -m pytest -q
+npm --prefix frontend run lint
+npm --prefix frontend run typecheck
+npm --prefix frontend run build
+npm --prefix frontend exec -- playwright install chromium
+npm --prefix frontend run test:e2e
+```
+
+In Windows PowerShell, use `npm.cmd` if execution policy blocks the npm
+PowerShell shim. Set `PLAYWRIGHT_PYTHON` to the virtual environment's
+interpreter if `python` points elsewhere.
+Playwright runs on port 18774 by default. See the Phase 6 UI report for live
+and screenshot flags.
 
 ## Repository guide
 

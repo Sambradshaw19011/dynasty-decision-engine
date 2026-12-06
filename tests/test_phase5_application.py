@@ -134,7 +134,8 @@ def test_strategy_contrasting_teams_and_missing_coverage(loaded):
     league, snapshot, context = loaded
     sim = simulate(league, context, 100, 12, "unconfirmed")
     rows = strategy(league, snapshot, sim, context["profiles"], contender=.60, rebuild=.40)["teams"]
-    assert {row["classification"] for row in rows} == {"rebuilder","contender"}
+    assert all(row["current"]["score"] is not None for row in rows)
+    assert rows[0]["strategy_version"] == "competitiveness-v1"
     assert all(row["reasons"] and row["risk_sample"] for row in rows)
     league["teams"][0]["members"] = []
     row = strategy(league, snapshot)["teams"][0]
@@ -200,7 +201,7 @@ def test_api_workflow_and_limits(client):
     assert simulation["teams"][1]["expected_wins"] >= 12
     assert client.get(path, params={"trials": 5001}).status_code == 422
     assert client.get(path, params={"seed": -1}).status_code == 422
-    assert client.get(path).json()["simulation"]["teams"][0]["playoffs"] is None
+    assert client.get(path).json()["simulation"]["teams"][0]["playoffs"]["probability"] == 1
     risk = client.get(f"/api/assets/{IDS[0]}/risk").json()
     assert risk["injury_status"] == "questionable" and risk["availability_assumption"] == .70
     assert client.get(f"/api/assets/{IDS[4]}/risk").json()["risk"]["position"] == "K"
@@ -234,3 +235,121 @@ def test_missing_schedule_unsupported_rules_and_public_scoping(client):
     assert client.get("/api/leagues/200/season-outlook").status_code == 404
     with pytest.raises(DataError, match="complete head-to-head schedule"):
         regular_matchups(FixtureSleeper(),"100",[1,2,3],[1],{1})
+
+
+@pytest.mark.parametrize("current,future,eliminated,expected", [
+    (.65, .65, False, "contender"),
+    (.65, .64, False, "contender \u2014 win now"),
+    (.64, .65, False, "middle / retool"),
+    (.25, .25, False, "rebuilder"),
+    (.25, .26, False, "middle / retool"),
+    (.90, .90, True, "middle / retool"),
+    (None, .90, False, "middle / retool"),
+    (None, .25, False, "insufficient coverage"),
+    (.90, None, False, "insufficient coverage"),
+])
+def test_strategy_thresholds(current, future, eliminated, expected):
+    from src.application.strategy import classify
+    assert classify(current, future, eliminated) == expected
+
+
+def test_strategy_coverage_ties_and_qualification_only(loaded):
+    from src.application.strategy import relative
+    assert relative(20, [20, 20]) == .5
+    assert relative(20, [20]) is None
+    league, snapshot, context = loaded
+    context["playoff_rules"] = dict(context["playoff_rules"], mode=None)
+    sim = simulate(league, context, 100, 42, "auto")
+    rows = strategy(league, snapshot, sim)["teams"]
+    assert all(row["playoffs"] is not None and row["championship"] is None for row in sim["teams"])
+    assert all("championship_odds" in row["current"]["missing"] for row in rows)
+    assert all(row["current"]["coverage"] == pytest.approx(.80) for row in rows)
+    assert sum(row["playoffs"]["probability"] for row in sim["teams"]) == 2
+    assert sim["qualification_limitation"] is None and sim["championship_limitation"]
+    known = simulate(league, context, 100, 42, "reseed")
+    assert sum(row["championship"]["probability"] for row in known["teams"]) == pytest.approx(1)
+    assert [row["playoffs"] for row in sim["teams"]] == [row["playoffs"] for row in known["teams"]]
+    league["season_status"] = "complete"
+    assert all(row["current"]["score"] is None for row in strategy(league, snapshot, known)["teams"])
+
+
+def test_formula_reconciles_draft_roster_and_trade(client):
+    entries = client.get("/api/draft-picks").json()
+    assert entries == client.get("/api/draft-picks?method=published").json()
+    assert entries["profile"]["pick_valuation_version"] == "heuristic-v1"
+    values = {pick["id"]: pick["trade_value"] for pick in entries["items"]}
+    data = client.get("/api/leagues/100/analysis").json()
+    for team, report in zip(data["league"]["teams"], data["analysis"]["teams"]):
+        assert all(pick["trade_value"] == values[pick["valuation_id"]] for pick in team["picks"])
+        assert report["draft_value"] == pytest.approx(sum(pick["trade_value"] for pick in team["picks"]))
+    owned = data["league"]["teams"][0]["picks"][0]
+    trade = client.post("/api/trades/evaluate", json={
+        **{key: CONFIG[key] for key in ("player_run_id", "pick_run_id", "scoring_settings_id")},
+        "league_id":"100", "roster_a":1, "roster_b":2,
+        "side_a":[{"kind":"pick","id":owned["id"],"scenario":"early"}],
+        "side_b":[{"kind":"asset","id":IDS[6]}],
+    }).json()["result"]
+    scenario_id = f'{owned["year"]}-{owned["round"]}-0-early'
+    assert trade["side_a_value"] == pytest.approx(values[scenario_id])
+    assert trade["legs"][0][0]["trade_value"] == pytest.approx(values[scenario_id])
+
+
+def test_six_team_fixed_and_reseed_branches_diverge():
+    import numpy as np
+    seeds = np.array([[0, 1, 2, 3, 4, 5]])
+    weeks = [np.array([[-1, -1, 9, 0, 10, 0]]),
+             np.array([[10, 3, 20, -1, 2, 0]]),
+             np.array([[30, 5, 20, -1, 25, 0]])]
+    from src.application.season import playoff
+    assert playoff(seeds, weeks.copy(), 6, False).tolist() == [2]
+    assert playoff(seeds, weeks.copy(), 6, True).tolist() == [0]
+
+
+def test_imported_playoff_seeding_and_qualification_only_field_sizes():
+    from src.application.league import playoff_rules
+
+    teams = [{"division": None} for _ in range(8)]
+    raw = {"playoff_teams": 5, "league_average_match": 1, "divisions": 0,
+           "playoff_round_type": 2, "playoff_seed_type": 1}
+    imported = playoff_rules(raw, teams)
+    assert imported["mode"] == "reseed"
+    assert imported["single_week"] is False
+    assert imported["qualification_reason"] is None
+    assert playoff_rules(dict(raw, playoff_seed_type=17), teams)["mode"] is None
+    assert playoff_rules(dict(raw, playoff_teams=9), teams)["qualification_reason"]
+
+
+def test_qualification_locks_are_conservative_with_divisions():
+    import numpy as np
+    from src.application.season import qualification_locks
+
+    assert qualification_locks([1, 2, 3, 4], np.array([20, 18, 10, 9]), 1, 2, {}) == {
+        1: True, 2: True, 3: False, 4: False,
+    }
+    divisions = {1: 1, 2: 1, 3: 2, 4: 2}
+    assert qualification_locks([1, 2, 3, 4], np.array([21, 18, 10, 9]), 1, 2, divisions) == {
+        1: True, 2: False,
+    }
+
+
+def test_recommendations_share_strategy_with_overview_and_reload(client):
+    params = {"trials": 100, "seed": 42, "bracket": "auto"}
+    outlook = client.get("/api/leagues/100/season-outlook", params=params).json()
+    result = client.get("/api/leagues/100/trade-recommendations", params={
+        **params, "roster_a": 1, "roster_b": 2, "fairness": .25, "strategy_trials": 100,
+    }).json()
+    assert result["strategy"] == outlook["strategy"]
+    assert result["result"]["items"]
+    item = result["result"]["items"][0]
+    legs = [[{"kind": leg["kind"], "id": leg["identity"]} for leg in side] for side in item["legs"]]
+    reloaded = client.post("/api/trades/evaluate", json={
+        **{key: CONFIG[key] for key in ("player_run_id", "pick_run_id", "scoring_settings_id")},
+        "league_id": "100", "roster_a": 1, "roster_b": 2,
+        "side_a": legs[0], "side_b": legs[1],
+    }).json()["result"]
+    assert reloaded["legs"] == [[{k: v for k, v in leg.items() if k != "weekly_risk"}
+                                  for leg in side] for side in item["legs"]]
+    for recommended, manual in zip(item["teams"], reloaded["teams"]):
+        assert recommended["before"] == manual["before"]
+        assert recommended["after"] == manual["after"]
+        assert recommended["strategy"]["after"]["future"] == manual["strategy"]["after"]["future"]

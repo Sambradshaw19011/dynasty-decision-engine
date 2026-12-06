@@ -21,7 +21,7 @@ test("capture the refined app in desktop and mobile viewports", async ({ page })
   await page.getByText("Advanced simulation settings", { exact: true }).click();
   await page.getByLabel("Trials", { exact: true }).fill("100");
   await page.getByText("Advanced simulation settings", { exact: true }).click();
-  await page.getByLabel("Playoff bracket").selectOption("fixed");
+  await expect(page.getByRole("combobox", { name: "Playoff bracket confirmation" })).toHaveCount(0);
   await page.getByRole("button", { name: "Run simulation" }).click();
   await expect(page.getByRole("heading", { name: "Standings and probabilities" })).toBeVisible();
   await capture("league-overview");

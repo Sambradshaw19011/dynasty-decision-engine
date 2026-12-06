@@ -112,6 +112,32 @@ def roster_layout(roster, positions, settings):
     }
 
 
+def playoff_rules(settings, teams):
+    """Normalize public Sleeper settings, keeping unknown codes explicit."""
+    keys = ("playoff_seed_type", "playoff_round_type", "playoff_teams",
+            "playoff_week_start", "divisions", "league_average_match", "start_week")
+    fields = {key: settings.get(key) for key in keys}
+    size = fields["playoff_teams"]
+    divisions = fields["divisions"]
+    membership = {team["division"] for team in teams}
+    valid_divisions = (divisions == 0 or type(divisions) is int and
+                       None not in membership and len(membership) == divisions
+                       and type(size) is int and 0 < divisions <= size)
+    qualification_reason = None
+    if type(size) is not int or size not in (2, 4, 5, 6, 7, 8) or size > len(teams):
+        qualification_reason = "Sleeper playoff field size is missing or unsupported."
+    elif not valid_divisions:
+        qualification_reason = "Sleeper division settings or memberships are unavailable or unsupported."
+    elif fields["league_average_match"] not in (0, 1):
+        qualification_reason = "Sleeper median-game setting is unavailable or unsupported."
+    seed_type = fields["playoff_seed_type"]
+    # Sleeper's web settings label 0 Default and 1 Re-seed.
+    mode = {0: "fixed", 1: "reseed"}.get(seed_type) if type(seed_type) is int else None
+    return {"source": "Sleeper league settings", "fields": fields, "mode": mode,
+            "single_week": fields["playoff_round_type"] == 0,
+            "qualification_reason": qualification_reason}
+
+
 def league_data(source, warehouse, league_id, snapshot):
     league=source.get(f"league/{league_id}")
     if league.get("sport")!="nfl":
@@ -168,4 +194,5 @@ def league_data(source, warehouse, league_id, snapshot):
             "compatible":not mismatch,"differences":mismatch,"teams":teams,"unknown_pick_ownership":unknown_owners,
             "scoring_settings":league.get("scoring_settings") or {},
             "roster_positions":league["roster_positions"],
+            "playoff_rules":playoff_rules(league["settings"], teams), "season_status": league.get("status"),
             "drafts":[{"year":d.get("season"),"status":d.get("status"),"type":d.get("type")} for d in drafts]}

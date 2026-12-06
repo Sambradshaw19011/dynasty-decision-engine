@@ -109,7 +109,7 @@ def test_api_import_and_trade(client):
     assert {"team", "birth_date"} <= roster["league"]["teams"][0]["members"][0].keys()
     assert client.get("/api/rosters/1/analysis?league_id=100").json()["analysis"]["unpriced_assets"]==0
     out=client.post("/api/trades/evaluate",json=payload()).json()["result"]
-    assert out["side_a_value"]==100 and out["side_b_value"]==30
+    assert out["side_a_value"]==100 and out["side_b_value"]==42.5
     out=client.post("/api/trades/evaluate",json=payload(side_b=[{"kind":"asset","id":IDS[6]}],
         league_id="100",roster_a=1,roster_b=2))
     assert out.status_code==200 and len(out.json()["result"]["teams"][0]["starter_deltas"])==4

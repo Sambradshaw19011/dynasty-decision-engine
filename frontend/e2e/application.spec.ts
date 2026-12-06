@@ -31,7 +31,7 @@ test("publication, rankings, history and pick curve", async ({ page }) => {
   await expect(page.getByLabel("Position")).toHaveValue("D/ST");
   await page.getByRole("link", { name: "Draft Picks", exact: true }).click();
   await expect(
-    page.getByText(/Provisional NFL draft-capital proxy/),
+    page.getByText(/Formula-based rookie slot curve/),
   ).toBeVisible();
   await expect(page.locator("tbody tr").first()).toBeVisible();
   await expect(page.getByRole("cell", { name: "Round average", exact: true })).toBeVisible();
@@ -405,7 +405,7 @@ test("team assets retain unpriced players and picks and roster panels adapt to v
   const strategy = page.getByRole("heading", { name: "Team strategy" }).locator("..");
   const depth = page.getByRole("heading", { name: "Positional depth" }).locator("..");
   const lineup = page.getByRole("heading", { name: "Optimized lineup" }).locator("..");
-  await expect(strategy.getByText("Advanced strategy is unavailable.", { exact: false })).toBeVisible();
+  await expect(strategy.getByText(/Current: Requires covered lineup strength/)).toBeVisible();
   await expect(page.getByText("Reasons and coverage", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Unpriced bench player/ })).toContainText("—");
   await expect(page.getByRole("row", { name: /2032 2 Undetermined/ })).toContainText("—");

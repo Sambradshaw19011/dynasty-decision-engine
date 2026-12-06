@@ -78,7 +78,8 @@ class FixtureSleeper:
                     total_rosters=2,roster_positions=["QB","SUPER_FLEX","K","DEF","BN"],
                     scoring_settings={"rec":1,"bonus_rec_te":1},
                     status="in_season",settings={"draft_rounds":1,"playoff_teams":2,"playoff_week_start":15,
-                                                  "reserve_slots":0,"taxi_slots":0})
+                                                  "reserve_slots":0,"taxi_slots":0,"playoff_seed_type":0,"playoff_round_type":0,
+                                                  "divisions":0,"league_average_match":0,"start_week":1})
         return [league] if "/leagues/" in path else league
 
 

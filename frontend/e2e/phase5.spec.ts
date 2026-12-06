@@ -8,11 +8,11 @@ test("fixture season outlook, strategy and paired trades at desktop and mobile w
   await expect(page.getByRole("heading", { name: "League Overview" })).toBeVisible();
   await page.getByText("Advanced simulation settings", { exact: true }).click();
   await page.getByLabel("Trials", { exact: true }).fill("100");
-  await page.getByLabel("Playoff bracket").selectOption("fixed");
+  await expect(page.getByRole("combobox", { name: "Playoff bracket confirmation" })).toHaveCount(0);
   await page.getByRole("button", { name: "Run simulation" }).click();
   await expect(page.getByRole("heading", { name: "Standings and probabilities" })).toBeVisible();
   await page.getByRole("button", { name: "Championship", exact: true }).click();
-  await expect(page.getByText("Playoff source is confirmed scenario", { exact: false })).toBeVisible();
+  await expect(page.getByText("Playoff source: Sleeper league settings", { exact: false })).toBeVisible();
   await page.getByText("Final record and seed distributions").click();
   await expect(page.getByRole("columnheader", { name: "Seed", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Trade Analyzer" }).click();
@@ -72,9 +72,8 @@ test("fixture season outlook, strategy and paired trades at desktop and mobile w
   await expect(page.getByRole("heading", { name: "Standings and probabilities" })).toBeVisible();
   await page.getByText("Advanced simulation settings", { exact: true }).click();
   await expect(page.getByLabel("Trials", { exact: true })).toHaveValue("100");
-  await page.getByLabel("Playoff bracket").selectOption("unconfirmed");
   await page.getByRole("button", { name: "Refresh simulation" }).click();
-  await expect(page.getByText("Bracket rules require confirmation", { exact: false })).toBeVisible();
+  await expect(page.getByText("Playoff source: Sleeper league settings", { exact: false })).toBeVisible();
 });
 
 test("fixture injury risk and rookie slot valuation controls", async ({ page }) => {
@@ -82,7 +81,7 @@ test("fixture injury risk and rookie slot valuation controls", async ({ page }) 
   await page.goto("/asset/00000000-0000-0000-0000-000000000001");
   await expect(page.getByText("Injury report questionable", { exact: false })).toBeVisible();
   await page.goto("/picks");
-  await page.getByLabel("Pick valuation method").selectOption("heuristic");
+  await expect(page.getByLabel("Pick valuation method")).toHaveCount(0);
   await expect(page.getByRole("columnheader", { name: "Slot value range" })).toBeVisible();
   await expect(page.getByLabel("Estimate", { exact: true })).toHaveCount(0);
   await expect(page.getByText("2027 R1 early", { exact: true })).toBeVisible();
@@ -93,10 +92,10 @@ test("configured league season outlook and trade recommendations", async ({ page
   await page.goto("/");
   await expect(page.getByText("Compatible with the published valuation profile")).toBeVisible();
   await expect(page.getByLabel("Trials", { exact: true })).toBeHidden();
-  await page.getByLabel("Playoff bracket").selectOption("fixed");
+  await expect(page.getByRole("combobox", { name: "Playoff bracket confirmation" })).toHaveCount(0);
   await page.getByRole("button", { name: "Run simulation" }).click();
   await expect(page.getByRole("heading", { name: "Standings and probabilities" })).toBeVisible({ timeout: 45000 });
-  await expect(page.getByText("Playoff source is confirmed scenario", { exact: false })).toBeVisible();
+  await expect(page.getByText("Playoff source: Sleeper league settings", { exact: false })).toBeVisible();
   await page.getByRole("link", { name: "Trade Analyzer" }).click();
   await page.getByRole("combobox", { name: "Your team" }).selectOption({ index: 1 });
   await page.getByRole("combobox", { name: "Trade partner" }).selectOption({ index: 1 });

@@ -95,14 +95,22 @@ def analyze_league(league,snapshot):
             detail["league_rank"]=(1+sum(other["points"]>detail["points"] for other in complete)
                 if not report["unpriced_assets"] and detail["filled"]==detail["slots"] else None)
             detail["ranked_teams"]=len(complete)
-        rank=report["horizons"][0]["league_rank"]
-        report["outlook"]=("Incomplete coverage" if rank is None else
-            "Contender heuristic" if rank<=max(1,len(reports)//3) else
-            "Rebuild heuristic" if rank>2*len(reports)//3 else "Middle-tier heuristic")
     return {"status":"ready","teams":reports}
 
 
-def evaluate_trade(request,snapshot,league=None):
+def exchange(team, outgoing, incoming, other):
+    players = {key for kind, key, _ in outgoing if kind == "asset"}
+    picks = {key for kind, key, _ in outgoing if kind == "pick"}
+    gained_players = {key for kind, key, _ in incoming if kind == "asset"}
+    gained_picks = {key for kind, key, _ in incoming if kind == "pick"}
+    return dict(team,
+                members=[row for row in team["members"] if row["asset_id"] not in players]
+                + [dict(row, status="Bench") for row in other["members"] if row["asset_id"] in gained_players],
+                picks=[row for row in team["picks"] if row["id"] not in picks]
+                + [dict(row, current_roster_id=team["id"]) for row in other["picks"] if row["id"] in gained_picks])
+
+
+def evaluate_trade(request,snapshot,league=None, *, roster_scenarios=None):
     profile=snapshot["profile"]
     if request.player_run_id!=profile["player_run_id"] or request.scoring_settings_id!=profile["scoring_settings_id"]:
         raise DataError("The player publication changed. Refresh before comparing.",409,"stale_publication")
@@ -173,12 +181,11 @@ def evaluate_trade(request,snapshot,league=None):
         changes=[]
         for rid,outgoing,incoming in [(request.roster_a,payload[0],payload[1]),(request.roster_b,payload[1],payload[0])]:
             before=teams[rid]
-            removed={item["identity"] for item in outgoing if item["kind"]=="asset"}
-            removed_picks={item["identity"] for item in outgoing if item["kind"]=="pick"}
-            after=dict(before,members=[m for m in before["members"] if m["asset_id"] not in removed]
-                       +[item["member"] for item in incoming if item["kind"]=="asset"],
-                       picks=[p for p in before["picks"] if p["id"] not in removed_picks]
-                       +[item["pick"] for item in incoming if item["kind"]=="pick"])
+            legs = lambda items: [(item["kind"], item["identity"], item["raw_value"]) for item in items]
+            other = teams[request.roster_b if rid == request.roster_a else request.roster_a]
+            after = exchange(before, legs(outgoing), legs(incoming), other)
+            if roster_scenarios is not None:
+                roster_scenarios[rid] = after
             old,new=roster_report(before,snapshot),roster_report(after,snapshot)
             deltas=[a["points"]-b["points"] for a,b in zip(new["horizons"],old["horizons"])]
             changes.append({"before":old,"after":new,"starter_deltas":deltas,

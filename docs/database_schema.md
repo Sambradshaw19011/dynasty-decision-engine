@@ -1,24 +1,14 @@
-# Database schema plan
+﻿# Database schema and storage
 
-Supabase/PostgreSQL is the planned central store for curated warehouse facts, dimensions, and query-serving analytics. This document is a design plan, not an implemented schema. There are currently no migrations; do not infer columns or apply changes to a live project.
+Supabase/PostgreSQL serves normalized dimensions, weekly facts, scoring and publication state. Versioned Parquet holds high-volume play-by-play and participation. Public Sleeper roster requests and hypothetical trade analyses are processed in the application. This is the layout used by the current application.
 
-## Migration sequence
+| Migration | Ownership |
+| --- | --- |
+| 001–002 | NFL and Sleeper player identities, bridge, NFL dimensions, weekly player statistics |
+| 003–005 | Canonical scoring view and refresh checks, season feature/training views, injuries |
+| 006–008 | Model registry, offensive and expanded four-horizon projections and valuations, recent source access |
+| 009–010 | Fantasy rookie draft history, model provenance, linked pick valuations, publication and distribution constraints |
 
-1. `001_create_core_tables.sql`: reviewed core dimensions for players, teams, seasons, and games.
-2. `002_create_nflverse_tables.sql`: NFLverse-owned football statistics, usage, participation, and supporting facts.
-3. `003_create_sleeper_tables.sql`: Sleeper fantasy data and league/scoring structures.
-4. `004_create_player_crosswalk.sql`: identifier mappings, match method/confidence, review status, and unmatched/conflicting records.
-5. `005_create_analytics_views.sql`: useful joins and query-serving views/marts.
+An existing managed warehouse already contains the legacy scoring prerequisites. For an empty application warehouse, the recovered `database/schema.sql` runs between 002 and 003. The psql harness in `tests/sql/phase7_bootstrap.sql` verifies that order, and `phase7_scoring.sql` tests two scoring formats and private role permissions. The [release checklist](phase-7-release-checklist.md) covers managed data and D/ST operation prerequisites. See [data dictionary](data_dictionary.md), [Phase 3 warehouse](phase3-warehouse.md) and [draft methodology](phase4-draft-picks.md) for grains, sources and checks.
 
-No migration files should be written until the notebook research and current source/API schemas have been reviewed. Define each table's grain, source ownership, primary/natural keys, temporal meaning, nullability, constraints, and indexes before implementation. Prefer repeatable additive migrations; avoid destructive drops.
-
-## Design boundaries
-
-- Player names are descriptive attributes, not identifiers. Never equate Sleeper IDs with GSIS IDs or force ambiguous matches.
-- Store fantasy truth from Sleeper only where the endpoint and coverage are verified; do not load NFLverse fantasy-point/projection columns as fantasy truth.
-- Preserve raw/high-volume data in Parquet or object storage. Do not load all raw play-by-play into Supabase by default.
-- Load curated facts, aggregates, and query-serving tables needed by the application.
-
-## Next implementation step
-
-Review the two preserved exploration notebooks and verify the current source/API schemas, then write down table grains and key/constraint decisions for migration 001. Implement migrations only after those decisions are grounded in the observed data.
+The profile ID scopes scoring, model registry and publication pointers. The player run scopes projections and player valuations. Pick publications link to the exact player run. The bridge uniquely keys source system, identifier type and source ID, and stores review status and canonical UUID separately. A known Sleeper identity remains valid when its bridge is unresolved or a model row is unavailable.

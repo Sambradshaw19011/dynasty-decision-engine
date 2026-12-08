@@ -14,6 +14,7 @@ from threadpoolctl import threadpool_limits
 from src.features.dst_snapshots import extract as extract_defenses
 from src.features.enrich_usage import BUCKET
 from src.features.weekly_snapshots import POSITIONS, download_roster, run as extract_players
+from src.ml.cut_return import build_optional as cut_return_estimates
 from src.ml.valuation import POSITION_ALIASES, value_weekly_players
 from src.ml.weekly_forecasts import CANDIDATES, TARGETS, apply_models, prepare, run
 from src.ml.weekly_inference import load_bundle, register
@@ -132,10 +133,11 @@ def publish(client, setting, season, league, discount):
     values, detail = value_weekly_players(pd.concat(projections, ignore_index=True),
                                          league["total_teams"], league["roster_positions"], discount, expanded=True)
     detail = detail.rename(columns={"value": "discounted_value"})
+    cut_return = cut_return_estimates(client,season,cutoffs[0],setting,values,detail,discount)
     body = dict(p_model_version=offensive_model, p_scoring_settings_id=setting,
                 p_season=season, p_cutoff_week=cutoffs[0],
                 p_assumptions={"discount": discount, "teams": league["total_teams"],
-                               "slots": league["roster_positions"]})
+                               "slots": league["roster_positions"], "cut_return":cut_return})
     # Preserve full-precision values for both lineage comparison and deterministic tie breaks.
     for key, frame, sort in [("p_projections", detail, ["player_id", "horizon"]),
                              ("p_values", values, ["player_id"])]:

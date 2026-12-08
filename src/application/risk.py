@@ -53,6 +53,8 @@ def forecast_risk(assets, records, nfl, model_cutoff, prediction_week):
     errors = defaultdict(list)
     values = {}
     for key, asset in assets.items():
+        if asset.get("cut_return") and not asset["team"]:
+            continue
         games = sorted(records.get(key, []))
         past = []
         for year, week, actual in games:

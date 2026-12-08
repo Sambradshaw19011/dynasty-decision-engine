@@ -1,0 +1,15 @@
+# Security, performance and reliability
+
+The application serves anonymous analysis from public Sleeper endpoints and the selected scoring publication. It performs no roster writes, and a league ID confers no ownership rights. Private league data, saved server-side configurations and administrative actions would require authentication and server-side authorization. The API has no administrative write endpoint.
+
+Supabase service-role credentials are consumed on the server. The Docker context excludes environment files, dependency directories and output. Publication grants and row-level access are defined in migrations 006–010. The app uses explicit CORS origins, schema-constrained IDs, IDs scoped in PostgREST queries, sanitized upstream errors, retry limits and upstream connect/read timeouts. POST bodies are limited to 32 KiB and ten seconds. Analytics concurrency is bounded by the process. Rate limiting across instances and HTTPS termination belong at the hosting edge. Public exposure stays pending until the owner verifies those controls and reviews production grants.
+
+The existing refresh workflows and database writer fences protect refresh coordination and publication pointer changes. Keep the existing cadence and deployment approvals. A stale publication continues to serve historical evidence at its documented cutoff. Review failures and incomplete runs with the [refresh runbook](../weekly-dst-refresh.md) before retrying the affected operation.
+
+`npm --prefix frontend audit --json` reported zero advisories. The synthetic 12-team, 288-asset benchmark used 5,000 trials and took 1.354, 1.239 and 1.323 seconds (median 1.323) on Windows, Python 3.11.7. Earlier Phase 5 reported a 1.616-second median under its own run conditions.
+
+The read-only live API smoke used the configured 2026 week 12 publication. Three ranking requests took 0.010, 0.008 and 0.007 seconds. Three league requests took 1.319, 0.620 and 0.683 seconds. Two confirmed-bracket 5,000-trial runs with seed 42 produced identical numerical outcomes. Their engine times were 0.257 and 0.295 seconds and their API request times were 4.271 and 3.920 seconds. The fixture and live cases use different schedules and simulated weeks.
+
+The tracked text pattern scan and built JavaScript scan returned zero hits for the credential patterns checked. The scan was bounded to current files and common token forms. Live PostgreSQL showed RLS enabled on the four checked publication tables, and none of the eight checked publication tables or views granted SELECT to `anon` or `authenticated`. Other hosting and edge permissions remain for release review. [Read-only grants evidence](warehouse-evidence.json)
+
+`pip-audit -r requirements-app.txt` initially returned 14 findings representing seven distinct advisory IDs against Starlette 0.46.2. Updating FastAPI to 0.165.1 and pinning Starlette 1.10.0 cleared all reported production requirement advisories. The patched runtime passed the full Python regression suite and local image smoke. [FastAPI release](https://pypi.org/project/fastapi/0.165.1/) · [Starlette release](https://pypi.org/project/starlette/1.10.0/)

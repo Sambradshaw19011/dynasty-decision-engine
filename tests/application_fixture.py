@@ -18,7 +18,8 @@ def fixture_snapshot():
     for i,aid in enumerate(IDS):
         pos=POSITIONS[i%6]
         assets[aid]=dict(asset_id=aid,player_id=aid if pos!="D/ST" else None,
-                          team_id=aid if pos=="D/ST" else None,name=f"Fixture {pos} {i+1:02}",team="BUF" if pos=="D/ST" else "KC",
+                          team_id=aid if pos=="D/ST" else None,name=f"Fixture {pos} {i+1:02}",
+                          team=("BUF","KC","ATL","CAR","DEN")[i//6] if pos=="D/ST" else "KC",
                           birth_date="2001-09-01",position=pos,overall_rank=i+1,position_rank=i//6+1,
                           value=100-i,trade_value=100-i,trade_eligible=True,
                           projections=[dict(horizon=h,target_season_id=2026+h,projected_points=100-i-h+(8 if i==0 else 0),
@@ -37,10 +38,24 @@ def fixture_snapshot():
 class FixtureWarehouse:
     def snapshot(self):
         return fixture_snapshot()
+    def scoring_profiles(self):
+        return [dict(scoring_settings_id=SCORING, scoring=CONFIG["scoring"], league_id=CONFIG["league_id"],
+                     teams=CONFIG["teams"], roster_positions=[*CONFIG["slots"],"BN"])]
     def history(self,asset,scoring,season):
         return [dict(week=1,game_id="fixture",calculated_points=10)]
-    def bridge(self,ids):
-        return {i:IDS[int(i)-1] for i in ids if i.isdigit() and 1<=int(i)<=len(IDS)}
+    def usage(self,player_id,season,cutoff):
+        return [dict(week=1,game_id="fixture",attempts=4,passing_yards=24,carries=1,rushing_yards=0,
+                     targets=None,receptions=None,receiving_yards=None,target_share=None)]
+    def model_evaluation(self, scoring, version):
+        assert scoring == SCORING and version == "fixture-only"
+        return {"training_through":2025, "manifest":{"selection":{"remaining_points/QB":"baseline"},
+                "holdout_metrics":[{"target":"remaining_points","position":"QB","mae":20.0,"rmse":30.0,"r2":.42}]}}
+    def sleeper_directory(self, ids):
+        return {i: dict(full_name=f"Fixture {POSITIONS[(int(i)-1)%6]} {int(i):02}",
+                        position=POSITIONS[(int(i)-1)%6], birth_date="2001-09-01")
+                for i in ids if i.isdigit() and 1<=int(i)<=len(IDS)}
+    def sleeper_mappings(self,ids):
+        return {i:(IDS[int(i)-1],"matched") for i in ids if i.isdigit() and 1<=int(i)<=len(IDS)}
     def assert_current(self,snapshot,include_picks):
         return None
     def rows(self, table, select, filters, order, cap):
@@ -59,6 +74,11 @@ class FixtureWarehouse:
 
 
 class FixtureSleeper:
+    def directory(self):
+        return {"BUF":dict(full_name="Fixture D/ST 06",position="DEF",team="BUF"),
+                "KC":dict(full_name="Fixture D/ST 12",position="DEF",team="KC"),
+                "91":dict(full_name="Fixture Reserve QB",position="QB",team="KC",injury_status="IR")}
+
     def get(self,path):
         if path=="state/nfl":
             return dict(season="2026",season_type="regular",week=13)
@@ -66,8 +86,11 @@ class FixtureSleeper:
             return [dict(roster_id=1,matchup_id=1,points=100.5,custom_points=None),
                     dict(roster_id=2,matchup_id=1,points=90,custom_points=101)]
         if path.endswith("/rosters"):
-            return [dict(roster_id=1,owner_id="owner1",players=["1","2","5","BUF"],starters=["1","5","BUF"]),
-                    dict(roster_id=2,owner_id="owner2",players=["7","8","11","12"],starters=["7","11","12"])]
+            rosters = [dict(roster_id=1,owner_id="owner1",players=["1","2","5","BUF"],starters=["1","0","5","BUF"]),
+                       dict(roster_id=2,owner_id="owner2",players=["7","8","11","KC"],starters=["7","0","11","KC"])]
+            if path == "league/101/rosters":
+                rosters[0]["players"].append("91")
+            return rosters
         if path.endswith("/users"):
             return [dict(user_id="owner1",display_name="East"),dict(user_id="owner2",display_name="West")]
         if path.endswith(("/drafts","/traded_picks")):
@@ -77,7 +100,9 @@ class FixtureSleeper:
         league=dict(league_id="100", sport="nfl", season="2026", name="Fixture League",
                     total_rosters=2,roster_positions=["QB","SUPER_FLEX","K","DEF","BN"],
                     scoring_settings={"rec":1,"bonus_rec_te":1},
-                    status="in_season",settings={"draft_rounds":1,"playoff_teams":2,"playoff_week_start":15})
+                    status="in_season",settings={"draft_rounds":1,"playoff_teams":2,"playoff_week_start":15,
+                                                  "reserve_slots":0,"taxi_slots":0,"playoff_seed_type":0,"playoff_round_type":0,
+                                                  "divisions":0,"league_average_match":0,"start_week":1})
         return [league] if "/leagues/" in path else league
 
 

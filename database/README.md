@@ -1,5 +1,3 @@
-# Database
+﻿# Database
 
-Supabase/PostgreSQL is the planned central database for curated warehouse tables and query-serving analytics. The connection and `schema.sql` files are existing placeholders, not operational implementations.
-
-No migrations or production tables exist yet. The canonical schema plan is [../docs/database_schema.md](../docs/database_schema.md); future schema changes belong in `migrations/`. Do not apply changes to a live Supabase project as part of this planning scaffold.
+Migrations 001–010 evolve the managed PostgreSQL warehouse. For an empty database with managed service roles, use `tests/sql/phase7_bootstrap.sql` with psql. It applies `database/schema.sql` between 002 and 003 and contains no data seeds. An existing managed warehouse already has the recovered scoring objects. See the [schema guide](../docs/database_schema.md) and [release checklist](../docs/phase-7-release-checklist.md) for D/ST operations, private access and disposable verification.

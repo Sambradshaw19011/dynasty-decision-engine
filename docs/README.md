@@ -14,3 +14,7 @@
 - [Phase 5 analytics](phase-5-completion.md) covers season simulation, strategy, trade suggestions, risk, pick pricing and acceptance results.
 
 - [Phase 6 completion report](phase-6/completion-report.md) links system verification, warehouse and model evidence, deployment operations, and senior project materials.
+
+- [Phase 7 SRS traceability](phase-7-srs-traceability.md): requirement-by-requirement assessment and remaining approvals.
+- [Phase 7 acceptance report](phase-7-acceptance-report.md) and [release checklist](phase-7-release-checklist.md): testing and release evidence.
+- [PBP repository cleanup](pbp-repository-cleanup.md): why the original large local play-by-play backup is no longer tracked, and where its source manifests remain.

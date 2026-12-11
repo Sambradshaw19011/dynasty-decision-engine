@@ -1,8 +1,12 @@
 """Resolve public roster and pick ownership on the published league scale."""
 from collections import Counter
+import logging
 import re
 
-from .data import DataError, position, starter_slots, team_code
+from .coverage import covered, positional_asset, rank_assets, validate_league
+from .data import DataError, POSITIONS, position, starter_slots, team_code
+
+LOG = logging.getLogger(__name__)
 
 
 def normalized_scoring(scoring):
@@ -141,18 +145,22 @@ def playoff_rules(settings, teams):
             "qualification_reason": qualification_reason}
 
 
-def league_data(source, warehouse, league_id, snapshot):
+def league_data(source, warehouse, league_id, snapshot, *, validate=False, player_only=False):
     league=source.get(f"league/{league_id}")
     if league.get("sport")!="nfl":
         raise DataError("Select an NFL Sleeper league",422,"unsupported_league")
     raw=source.get(f"league/{league_id}/rosters")
-    users={u["user_id"]:u.get("display_name") for u in source.get(f"league/{league_id}/users")}
-    drafts=source.get(f"league/{league_id}/drafts")
-    trades=source.get(f"league/{league_id}/traded_picks")
+    users={} if player_only else {u["user_id"]:u.get("display_name") for u in source.get(f"league/{league_id}/users")}
+    drafts=[] if player_only else source.get(f"league/{league_id}/drafts")
+    trades=[] if player_only else source.get(f"league/{league_id}/traded_picks")
     if len(raw)>32 or len(trades)>2000 or len(drafts)>50:
         raise DataError("League exceeds the supported size",422,"unsupported_league")
-    ids={str(p) for r in raw for field in ("players","reserve","taxi","starters") for p in (r.get(field) or [])}
-    ids.discard("0")
+    mandatory = bool((snapshot.get("coverage_evidence") or {}).get("positional"))
+    if (mandatory or validate) and (len(raw) != int(league["total_rosters"])
+                                   or len({row["roster_id"] for row in raw}) != len(raw)):
+        raise DataError("Sleeper roster membership is incomplete or duplicated",503,"roster_coverage_unavailable")
+    ids={str(p) for r in raw for field in ("players","reserve","taxi","starters")
+         for p in (r.get(field) or []) if p and str(p)!="0"}
     queryable_ids={pid for pid in ids if re.fullmatch(r"[A-Za-z0-9-]{1,50}",pid)}
     directory=warehouse.sleeper_directory(queryable_ids)
     missing=ids-directory.keys()
@@ -166,6 +174,12 @@ def league_data(source, warehouse, league_id, snapshot):
         directory.update({pid: dict(live[pid], team_code=live[pid].get("team"))
                           for pid in missing if pid in live})
     bridges=warehouse.sleeper_mappings(queryable_ids)
+    if mandatory:
+        gsis = {pid:row["gsis_id"] for pid,row in directory.items() if pid not in bridges
+                and re.fullmatch(r"00-\d{7}",row.get("gsis_id") or "")}
+        if gsis:
+            matches = warehouse.sleeper_gsis_mappings(gsis.values())
+            bridges.update({pid:matches[key] for pid,key in gsis.items() if key in matches})
     assets=snapshot["assets"]
     published_players={}
     published_defenses={}
@@ -181,23 +195,31 @@ def league_data(source, warehouse, league_id, snapshot):
         mismatch.append("Best-ball lineup rules are unsupported")
     if snapshot["picks"] and int(league["settings"].get("draft_rounds",0))!=max(p["round_number"] for p in snapshot["picks"].values()):
         mismatch.append("Rookie draft round count differs from the published pick profile")
+    draft_rounds = {}
+    if mandatory and not mismatch:
+        missing_players = {canonical for canonical, _ in bridges.values() if canonical and canonical not in published_players}
+        if missing_players:
+            draft_rounds = {row["player_id"]:row["draft_round"] for row in warehouse.by_ids(
+                "dim_player","player_id,draft_round","player_id",missing_players)}
     picks,unknown_owners=owned_picks([r["roster_id"] for r in raw],min(8,int(league["settings"].get("draft_rounds",0))),
         int(league["season"]),trades,drafts,snapshot["picks"],not mismatch)
     teams=[]
+    additions={}
     league_metadata = league.get("metadata") or {}
     for roster in raw:
         rid=roster["roster_id"]
         members=[]
         fields={field: {str(p) for p in (roster.get(field) or [])}
                 for field in ("reserve","taxi","starters")}
-        player_ids=dict.fromkeys(str(p) for field in ("players","reserve","taxi","starters") for p in (roster.get(field) or []))
+        player_ids=dict.fromkeys(str(p) for field in ("players","reserve","taxi","starters")
+                                 for p in (roster.get(field) or []) if p)
         for pid in player_ids:
             if pid=="0":
                 continue
             identity=directory.get(pid)
             canonical,review=bridges.get(pid,(None,None))
             pos=position((identity or {}).get("position"))
-            candidates=(published_defenses.get(team_code(pid),[]) if pos=="D/ST" or not pid.isdigit()
+            candidates=(published_defenses.get(team_code(pid),[]) if pos=="D/ST" or (not pos and not canonical)
                         else published_players.get(canonical,[]))
             item=candidates[0] if len(candidates)==1 and review not in ("ambiguous","conflict") else None
             status=("IR" if pid in fields["reserve"] else "Taxi" if pid in fields["taxi"]
@@ -205,13 +227,19 @@ def league_data(source, warehouse, league_id, snapshot):
             record=identity or {}
             name=record.get("full_name") or " ".join(
                 part for part in (record.get("first_name"),record.get("last_name")) if part)
+            if mandatory and not mismatch and not candidates and review not in ("ambiguous","conflict"):
+                item=positional_asset(snapshot,pid,canonical,pos,dict(record,draft_round=draft_rounds.get(canonical)),name)
+                if item:
+                    additions[item["asset_id"]]=item
             kind="defense" if pos=="D/ST" or (item and item["position"]=="D/ST") else (
                 "player" if identity is not None or canonical else "unknown")
-            priced=bool(item and item["trade_eligible"] and item["trade_value"] is not None)
+            priced=(covered(item) if mandatory else bool(
+                item and item["trade_eligible"] and item["trade_value"] is not None))
             reason=(
                 "ambiguous_mapping" if len(candidates)>1 or review in ("ambiguous","conflict") else
                 ("unknown_id" if directory_available else "directory_unavailable") if kind=="unknown" else
-                "mapping_unavailable" if kind=="player" and not canonical else
+                "unsupported_position" if mandatory and identity and not item and pos not in POSITIONS else
+                "mapping_unavailable" if kind=="player" and not canonical and not item else
                 "no_publication" if not item else
                 "league_incompatible" if mismatch else
                 "valuation_unavailable" if not priced else None)
@@ -248,7 +276,7 @@ def league_data(source, warehouse, league_id, snapshot):
             if counts[identity]>1:
                 member.update(asset_id=None,mapping="unpriced",coverage_reason="ambiguous_ownership",
                               trade_value=None,cut_return=None)
-    return {"id":league_id,"name":league.get("name") or "Sleeper league","season":int(league["season"]),
+    result = {"id":league_id,"name":league.get("name") or "Sleeper league","season":int(league["season"]),
             "compatible":not mismatch,"differences":mismatch,"teams":teams,"unknown_pick_ownership":unknown_owners,
             "scoring_settings":league.get("scoring_settings") or {},
             "roster_positions":league["roster_positions"],
@@ -259,3 +287,17 @@ def league_data(source, warehouse, league_id, snapshot):
                              "ir_slots":league["settings"].get("reserve_slots"),
                              "taxi_slots":league["settings"].get("taxi_slots")},
             "drafts":[{"year":d.get("season"),"status":d.get("status"),"type":d.get("type")} for d in drafts]}
+    resolved = dict(snapshot,assets={**assets,**additions}) if additions else snapshot
+    if validate and mismatch:
+        raise DataError("Configured Sleeper league is incompatible: " + ", ".join(mismatch),
+                        503,"roster_coverage_unavailable")
+    if not mismatch and (mandatory or validate):
+        try:
+            validate_league(result,resolved)
+        except DataError as error:
+            LOG.warning("%s",error.detail)
+            raise
+    if additions:
+        rank_assets(resolved["assets"])
+        snapshot["assets"] = resolved["assets"]
+    return result

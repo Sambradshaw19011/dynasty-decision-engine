@@ -14,7 +14,7 @@ from .risk import availability
 def lineup(members, slots, profiles, nfl_teams, injuries):
     eligible = sorted(
         (m for m in members if m["asset_id"] in profiles and m["status"] not in ("IR", "Taxi")
-         and profiles[m["asset_id"]]["team"] in nfl_teams
+         and (profiles[m["asset_id"]]["team"] in nfl_teams or profiles[m["asset_id"]].get("cohort_schedule"))
          and injuries.get(m["asset_id"]) not in ("out", "doubtful")),
         key=lambda m: m["asset_id"],
     )

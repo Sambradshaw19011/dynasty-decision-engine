@@ -2,9 +2,11 @@
 import argparse
 from collections import Counter
 import json
+from pathlib import Path
 from time import perf_counter
 
 from src.application.data import Sleeper, Warehouse
+from src.application.coverage import covered
 from src.application.league import league_data
 
 
@@ -13,12 +15,20 @@ def main():
     parser.add_argument("--owner", help="Optional Sleeper username to reconcile")
     parser.add_argument("--source-id", help="Optional Sleeper asset ID to trace")
     parser.add_argument("--universe", action="store_true", help="Reconcile the full Sleeper directory")
+    parser.add_argument("--candidate-evidence",type=Path,help="Reconcile local evidence against the unchanged live publication")
+    parser.add_argument("--league-id",help="Optionally audit another Sleeper league")
     args = parser.parse_args()
     warehouse, sleeper = Warehouse(), Sleeper()
     start = perf_counter()
     snapshot = warehouse.snapshot()
     profile = snapshot["profile"]
-    league_id = profile["league_id"]
+    league_id = args.league_id or profile["league_id"]
+    if args.candidate_evidence:
+        candidate = json.loads(args.candidate_evidence.read_text(encoding="utf-8"))
+        if any(candidate.get(key)!=profile[key] for key in (
+                "player_run_id","scoring_settings_id","season_id","cutoff_week")):
+            parser.error("Candidate evidence does not match the live player publication")
+        snapshot = dict(snapshot,coverage_evidence=candidate)
     catalog = sleeper.directory()
     league = league_data(sleeper, warehouse, league_id, snapshot)
     members = [member for team in league["teams"] for member in team["members"]]
@@ -31,6 +41,15 @@ def main():
             row.get("position") or "Unknown" for row in catalog.values())),
         "publication": {key: profile[key] for key in (
             "season_id", "cutoff_week", "player_run_id", "pick_run_id", "models")},
+        "candidate_evidence": bool(args.candidate_evidence),
+        "current_picks": len(snapshot["picks"]),
+        "stale_pick_rows": len(warehouse.rows("v_current_draft_pick_valuations","pick_run_id",
+            {"scoring_settings_id": f"eq.{profile['scoring_settings_id']}", "is_stale":"eq.true"})),
+        "roster_by_owner": {team["name"]:dict(Counter(member["coverage_reason"] or "priced"
+            for member in team["members"])) for team in league["teams"]},
+        "four_horizons_and_value": sum(covered(snapshot["assets"].get(member["asset_id"])) for member in members),
+        "covered_defenses": sorted(row["team"] for row in snapshot["assets"].values()
+                                   if row["position"] == "D/ST" and covered(row)),
         "published_by_position": dict(Counter(row["position"] for row in snapshot["assets"].values())),
         "roster_coverage": {pos: dict(Counter(member["coverage_reason"] or "priced"
             for member in members if (member["position"] or "Unknown") == pos)) for pos in positions},

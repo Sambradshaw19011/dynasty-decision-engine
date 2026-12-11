@@ -25,7 +25,7 @@ def histories(db, assets, scoring, season, cutoff):
             ("v_current_player_weekly_scores", "player_id",
              {a["player_id"]: key for key, a in assets.items() if a["player_id"]}),
             ("fact_calculated_team_weekly_scores", "team_code",
-             {a["team"]: key for key, a in assets.items() if not a["player_id"] and a["team"]}),
+             {a["team"]: key for key, a in assets.items() if a["position"] == "D/ST" and a["team"]}),
         ):
             query_ids = set(identities)
             if column == "team_code":
@@ -53,8 +53,6 @@ def forecast_risk(assets, records, nfl, model_cutoff, prediction_week):
     errors = defaultdict(list)
     values = {}
     for key, asset in assets.items():
-        if asset.get("cut_return") and not asset["team"]:
-            continue
         games = sorted(records.get(key, []))
         past = []
         for year, week, actual in games:
@@ -63,19 +61,21 @@ def forecast_risk(assets, records, nfl, model_cutoff, prediction_week):
             past.append(actual)
         version = "rolling-six-observed-games-v1"
         expected = float(np.mean(past[-6:])) if past else None
-        future_games = sum(asset["team"] in teams for week, teams in nfl.items() if week > model_cutoff)
+        cohort_schedule = bool(asset.get("cut_return") and not asset["team"])
+        future_games = sum(bool(teams) if cohort_schedule else asset["team"] in teams
+                           for week, teams in nfl.items() if week > model_cutoff)
         horizons = asset.get("projections") or []
-        if horizons and future_games and model_cutoff < prediction_week:
+        if (horizons and future_games and (model_cutoff < prediction_week or cohort_schedule)):
             remaining = horizons[0]["projected_points"]
             if remaining is not None:
                 expected = float(remaining) / future_games
                 version = horizons[0]["model_version"]
-        if expected is not None and isfinite(expected):
-            values[key] = (expected, version, len(past))
+        if expected is not None and isfinite(expected) and (not cohort_schedule or future_games):
+            values[key] = (expected, version, len(past), cohort_schedule)
 
     pooled = sorted(item for group in errors.values() for item in group)
     profiles = {}
-    for key, (expected, version, count) in values.items():
+    for key, (expected, version, count, cohort_schedule) in values.items():
         asset = assets[key]
         group = sorted(errors[asset["position"]])
         segment = asset["position"] if len(group) >= 30 else "pooled"
@@ -93,6 +93,7 @@ def forecast_risk(assets, records, nfl, model_cutoff, prediction_week):
         }
         profiles[key] = {
             "position": asset["position"], "team": asset["team"], "expected": expected,
+            "cohort_schedule": cohort_schedule,
             "median": expected + float(median) if enough else None,
             "interval_80": [expected + float(low), expected + float(high)] if enough else None,
             "volatility": float(calibration.std(ddof=1)) if enough else max(2., abs(expected)*.45),

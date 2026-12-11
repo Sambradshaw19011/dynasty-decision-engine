@@ -189,7 +189,8 @@ def compare_fumble_inputs(existing_bytes, generated_path):
         f"added={len(added)} removed={len(removed)} changed={len(changed)}",
         flush=True,
     )
-    for key in sorted(changed)[:10]:
+    # Always print every blocking correction before sampling harmless changes.
+    for key in sorted(blocking) + sorted(description_only)[:10]:
         differences = [
             field for field in old[key] if old[key][field] != new[key][field]
         ]

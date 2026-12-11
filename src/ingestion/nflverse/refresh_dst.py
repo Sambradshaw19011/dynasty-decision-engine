@@ -220,7 +220,17 @@ def compare_fumble_inputs(existing_bytes, generated_path):
     print(f"Description-only non-fumble updates: {len(description_only)}; blocking changes: {len(blocking)}", flush=True)
     # New weeks naturally add play IDs. Their contents must be validated by
     # the staging classifier before any production promotion.
-    if removed or blocking:
+    # Approval is bound to the exact normalized before/after inputs, not a
+    # blanket bypass or a mutable play ID. Removed plays always fail closed.
+    correction_digest = None
+    if blocking:
+        correction_digest = hashlib.sha256(json.dumps(
+            [(key, old[key], new[key]) for key in sorted(blocking)],
+            sort_keys=True, default=str, separators=(",", ":"),
+        ).encode()).hexdigest()
+        print(f"BLOCKING CORRECTION SHA256: {correction_digest}", flush=True)
+    approved = os.getenv("PBP_APPROVED_CORRECTION_SHA256", "").strip()
+    if removed or (blocking and approved != correction_digest):
         raise RuntimeError(
             "Existing plays were removed or fumble-sensitive inputs changed; "
             "do not promote until validated. "

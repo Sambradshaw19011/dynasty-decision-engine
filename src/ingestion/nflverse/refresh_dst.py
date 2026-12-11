@@ -121,6 +121,10 @@ RAW_FUMBLE_FIELDS = (
 )
 
 
+def correction_is_approved(digest, approval):
+    return bool(digest and re.fullmatch(r"[0-9a-f]{64}", digest) and digest == approval)
+
+
 def compare_fumble_inputs(existing_bytes, generated_path):
     """Read-only comparison of fumble classifier inputs by unique play key."""
     import io
@@ -230,7 +234,7 @@ def compare_fumble_inputs(existing_bytes, generated_path):
         ).encode()).hexdigest()
         print(f"BLOCKING CORRECTION SHA256: {correction_digest}", flush=True)
     approved = os.getenv("PBP_APPROVED_CORRECTION_SHA256", "").strip()
-    if removed or (blocking and approved != correction_digest):
+    if removed or (blocking and not correction_is_approved(correction_digest, approved)):
         raise RuntimeError(
             "Existing plays were removed or fumble-sensitive inputs changed; "
             "do not promote until validated. "

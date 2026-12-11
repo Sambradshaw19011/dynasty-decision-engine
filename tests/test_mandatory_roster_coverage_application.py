@@ -163,6 +163,17 @@ def test_incompatible_league_keeps_unavailable_semantics():
     assert snapshot["assets"] == db.snapshot()["assets"]
 
 
+def test_incomplete_live_roster_response_cannot_pass_coverage():
+    class IncompleteSource(CoverageSleeper):
+        def get(self, path):
+            rows = super().get(path)
+            return rows[:1] if path.endswith("/rosters") else rows
+
+    db = CoverageWarehouse()
+    with pytest.raises(DataError,match="membership is incomplete"):
+        league_data(IncompleteSource(),db,"100",dict(db.snapshot()))
+
+
 def test_rankings_details_trade_and_lineup_use_same_imported_estimate():
     db,source = CoverageWarehouse(),CoverageSleeper()
     app.dependency_overrides.update({warehouse:lambda:db,sleeper:lambda:source})

@@ -50,7 +50,7 @@ The candidate resolved all 314 unique assets over 12 rosters, including bench, I
 | jakej55 | 27/28 | 28/28 |
 | mgwasham | 28/29 | 29/29 |
 
-The candidate roster analysis reported zero missing horizon entries. A 100-trial simulation completed with 314 weekly profiles, 42 of which used the remaining-season cohort rate for assets without a verified NFL assignment. Fixture tests additionally exercised rankings, player details, a trade, an added kicker, a second compatible league, later canonical mapping, and incompatible league behavior.
+The candidate roster analysis reported zero missing horizon entries. A 100-trial simulation completed with 314 weekly profiles, 42 of which used the remaining-season cohort rate for assets without a verified NFL assignment. A local browser running the unchanged frontend with the candidate reported zero missing-projection warnings in League Overview at all four horizons and opened the previously missing Mike Washington Jr. profile. The full validation-only publisher verified 3,064 standard forecast rows and the live 314-asset roster manifest at Week 13. Fixture tests additionally exercised rankings, player details, a trade, an added kicker, a second compatible league, later canonical mapping, and incompatible league behavior.
 
 ## Publication and live reconciliation
 
@@ -72,5 +72,7 @@ git diff 44084a3 --exit-code -- frontend
 ```
 
 The cohort and audit commands make read-only warehouse and Sleeper requests. Use the existing fixture workflows for database and browser verification. The validation-only publisher additionally verifies the current model bundles, forecasts and exact outbound manifest without calling the publication RPC.
+
+The launch owner's other current-season Sleeper league differed in team count, starter slots and scoring. The second compatible league is covered by fixtures. Verification with a second real compatible league requires an ID with a matching profile.
 
 After owner approval, coordinate the backend release and migration 011 with the weekly job idle, run the existing player publication and linked pick publication steps, then rerun the roster audit and browser checks against the new pointer. Check the queued refresh's completed-week and D/ST safety results and verify zero stale picks. The live deployment and warning removal remain release acceptance checks.

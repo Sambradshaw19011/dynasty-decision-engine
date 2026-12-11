@@ -155,6 +155,10 @@ def league_data(source, warehouse, league_id, snapshot, *, validate=False, playe
     trades=[] if player_only else source.get(f"league/{league_id}/traded_picks")
     if len(raw)>32 or len(trades)>2000 or len(drafts)>50:
         raise DataError("League exceeds the supported size",422,"unsupported_league")
+    mandatory = bool((snapshot.get("coverage_evidence") or {}).get("positional"))
+    if (mandatory or validate) and (len(raw) != int(league["total_rosters"])
+                                   or len({row["roster_id"] for row in raw}) != len(raw)):
+        raise DataError("Sleeper roster membership is incomplete or duplicated",503,"roster_coverage_unavailable")
     ids={str(p) for r in raw for field in ("players","reserve","taxi","starters")
          for p in (r.get(field) or []) if p and str(p)!="0"}
     queryable_ids={pid for pid in ids if re.fullmatch(r"[A-Za-z0-9-]{1,50}",pid)}
@@ -170,7 +174,6 @@ def league_data(source, warehouse, league_id, snapshot, *, validate=False, playe
         directory.update({pid: dict(live[pid], team_code=live[pid].get("team"))
                           for pid in missing if pid in live})
     bridges=warehouse.sleeper_mappings(queryable_ids)
-    mandatory = bool((snapshot.get("coverage_evidence") or {}).get("positional"))
     if mandatory:
         gsis = {pid:row["gsis_id"] for pid,row in directory.items() if pid not in bridges
                 and re.fullmatch(r"00-\d{7}",row.get("gsis_id") or "")}

@@ -178,6 +178,16 @@ def find_asset(snapshot,asset_id):
     return row
 
 
+def roster_snapshot(db, source, league_id=None):
+    snapshot = db.snapshot()
+    if (snapshot.get("coverage_evidence") or {}).get("positional"):
+        snapshot = dict(snapshot)
+        league = league_data(source,db,league_id or snapshot["profile"]["league_id"],snapshot,player_only=True)
+        if league_id and not league["compatible"]:
+            raise DataError(" ".join(league["differences"]),422,"incompatible")
+    return snapshot
+
+
 @app.get("/api/health")
 def health():
     return {"status":"ok"}
@@ -211,8 +221,8 @@ def scoring_profiles(db=Depends(warehouse)):
 def assets(search:Annotated[str,Query(max_length=80)]="", pos:Annotated[str|None,Query(max_length=5)]=None,
            team:Annotated[str|None,Query(max_length=5)]=None, eligible:bool|None=None,offset:Offset=0,limit:Limit=25,
            sort:Literal["rank","name","value","position","h0","h1","h2","h3"]="rank",
-           descending:bool=False, db=Depends(warehouse)):
-    snapshot=db.snapshot()
+           descending:bool=False, db=Depends(warehouse), source=Depends(sleeper), league_id:LeagueQuery=None):
+    snapshot=roster_snapshot(db,source,league_id)
     query=search.casefold().strip()
     rows=[row for row in snapshot["assets"].values()
           if (not query or query in row["name"].casefold() or query==row["team"].casefold()
@@ -234,20 +244,20 @@ def assets(search:Annotated[str,Query(max_length=80)]="", pos:Annotated[str|None
 
 
 @app.get("/api/assets/{asset_id}")
-def asset(asset_id:UUID,db=Depends(warehouse)):
-    snapshot=db.snapshot()
+def asset(asset_id:UUID,db=Depends(warehouse),source=Depends(sleeper),league_id:LeagueQuery=None):
+    snapshot=roster_snapshot(db,source,league_id)
     return envelope(snapshot,asset=find_asset(snapshot,asset_id))
 
 
 @app.get("/api/assets/{asset_id}/projections")
-def projections(asset_id:UUID,db=Depends(warehouse)):
-    snapshot=db.snapshot()
+def projections(asset_id:UUID,db=Depends(warehouse),source=Depends(sleeper),league_id:LeagueQuery=None):
+    snapshot=roster_snapshot(db,source,league_id)
     return envelope(snapshot,items=find_asset(snapshot,asset_id)["projections"])
 
 
 @app.get("/api/assets/{asset_id}/projection-evaluation")
-def projection_evaluation(asset_id:UUID,db=Depends(warehouse)):
-    snapshot=db.snapshot()
+def projection_evaluation(asset_id:UUID,db=Depends(warehouse),source=Depends(sleeper),league_id:LeagueQuery=None):
+    snapshot=roster_snapshot(db,source,league_id)
     asset=find_asset(snapshot,asset_id)
     scoring=snapshot["profile"]["scoring_settings_id"]
     targets=("remaining_points","future_1","future_2","future_3")
@@ -277,8 +287,8 @@ def analytics_slot():
 
 
 @app.get("/api/assets/{asset_id}/risk", dependencies=[Depends(analytics_slot)])
-def asset_risk(asset_id:UUID,db=Depends(warehouse)):
-    snapshot = db.snapshot()
+def asset_risk(asset_id:UUID,db=Depends(warehouse),source=Depends(sleeper),league_id:LeagueQuery=None):
+    snapshot = roster_snapshot(db,source,league_id)
     asset = find_asset(snapshot, asset_id)
     profile = snapshot["profile"]
     season, cutoff = profile["season_id"], profile["cutoff_week"]
@@ -295,8 +305,9 @@ def asset_risk(asset_id:UUID,db=Depends(warehouse)):
 
 
 @app.get("/api/assets/{asset_id}/history")
-def history(asset_id:UUID,season:Season|None=None,db=Depends(warehouse)):
-    snapshot=db.snapshot()
+def history(asset_id:UUID,season:Season|None=None,db=Depends(warehouse),source=Depends(sleeper),
+            league_id:LeagueQuery=None):
+    snapshot=roster_snapshot(db,source,league_id)
     row=find_asset(snapshot,asset_id)
     asof=snapshot["profile"]
     season=season or asof["season_id"]
@@ -310,8 +321,9 @@ def history(asset_id:UUID,season:Season|None=None,db=Depends(warehouse)):
 
 
 @app.get("/api/assets/{asset_id}/usage")
-def usage(asset_id:UUID,season:Season|None=None,db=Depends(warehouse)):
-    snapshot=db.snapshot()
+def usage(asset_id:UUID,season:Season|None=None,db=Depends(warehouse),source=Depends(sleeper),
+          league_id:LeagueQuery=None):
+    snapshot=roster_snapshot(db,source,league_id)
     row=find_asset(snapshot,asset_id)
     profile=snapshot["profile"]
     season=season or profile["season_id"]
@@ -353,7 +365,10 @@ def import_league(body:ImportRequest,db=Depends(warehouse),source=Depends(sleepe
     season = body.season
     if body.username and season is None:
         season = snapshot["profile"]["season_id"]
-    return envelope(snapshot,items=import_leagues(source,body.username,body.league_id,season))
+    items = import_leagues(source,body.username,body.league_id,season)
+    if body.league_id and (snapshot.get("coverage_evidence") or {}).get("positional"):
+        league_data(source,db,body.league_id,dict(snapshot),player_only=True)
+    return envelope(snapshot,items=items)
 
 
 @app.get("/api/leagues/{league_id}")
@@ -421,7 +436,7 @@ def roster_analysis(roster_id:Annotated[int,RoutePath(ge=1,le=100)],league_id:Le
 
 @app.post("/api/trades/evaluate")
 def trade(body:TradeRequest,db=Depends(warehouse),source=Depends(sleeper)):
-    snapshot=heuristic_picks(db.snapshot())
+    snapshot=heuristic_picks(db.snapshot() if body.league_id else roster_snapshot(db,source))
     body=body.model_copy(update={key:str(getattr(body,key)) if getattr(body,key) else None
                                for key in ("player_run_id","scoring_settings_id","pick_run_id")})
     league=league_data(source,db,body.league_id,snapshot) if body.league_id else None

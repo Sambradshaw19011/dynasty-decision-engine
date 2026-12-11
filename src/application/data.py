@@ -239,6 +239,7 @@ class Warehouse:
                        models=sorted({r["model_version"] for r in projections}))
         assumptions = dict(profile.get("assumptions") or {})
         cut_return = assumptions.pop("cut_return",None)
+        assumptions.pop("required_rosters",None)
         profile["assumptions"] = assumptions
         if not cut_return or cut_return.get("method") != CUT_RETURN_METHOD or cut_return.get("status") != "ready":
             configured = os.getenv("APP_CUT_SCENARIO_FILE")
@@ -259,9 +260,11 @@ class Warehouse:
         cut_return = cut_return or {}
         profile["cut_return_status"] = cut_return.get("status","unavailable")
         self.add_cut_assets(assets, profile, cut_return.get("estimates",{}))
-        return {"profile":profile,"assets":assets,"picks":pick_map}
+        return {"profile":profile,"assets":assets,"picks":pick_map,"coverage_evidence":cut_return}
 
     def add_cut_assets(self, assets, profile, estimates):
+        from .coverage import cohort_asset, covered, rank_assets
+
         published = {row["player_id"] for row in assets.values()}
         eligible_positions = {row["position"] for row in assets.values() if row["trade_eligible"]}
         candidates = {pid: row for pid,row in estimates.items()
@@ -272,27 +275,14 @@ class Warehouse:
         for person in self.by_ids("dim_player","player_id,display_name,birth_date","player_id",candidates):
             pid = person["player_id"]
             evidence = candidates[pid]
-            cohort = evidence["scenario"]
-            price = cohort["expected_trade_scale_value"]
-            assets[pid] = dict(asset_id=pid,player_id=pid,team_id=None,name=person["display_name"],
-                team=team_code(evidence.get("team")),birth_date=person["birth_date"],position=evidence["position"],trade_eligible=True,
-                value=price*profile["anchor"]/100,trade_value=price,overall_rank=None,position_rank=None,
-                valuation_method=cohort["method"],cut_return=evidence,
-                projections=[dict(asset_id=pid,horizon=h,model_version=cohort["method"],
-                    projected_points=points,replacement_points=cohort["replacement_points"][h],
-                    target_season_id=profile["season_id"]+h,player_group="historical_player_cohort")
-                    for h,points in enumerate(cohort["projected_points"])])
-        by_position = {}
-        ranked = sorted((row for row in assets.values() if row["trade_eligible"]),
-                        key=lambda row: (-row["value"],row["overall_rank"] or float("inf"),row["asset_id"]))
-        for overall,row in enumerate(ranked,1):
-            pos=row["position"]
-            by_position[pos]=by_position.get(pos,0)+1
-            row.update(overall_rank=overall,position_rank=by_position[pos])
+            row = cohort_asset(profile,evidence,pid,pid,person["display_name"],person["birth_date"])
+            if covered(row):
+                assets[pid] = row
+        rank_assets(assets)
 
     def sleeper_directory(self, ids):
         rows = self.by_ids("dim_sleeper_player",
-            "sleeper_player_id,full_name,first_name,last_name,position,team_code,birth_date,injury_status",
+            "sleeper_player_id,full_name,first_name,last_name,position,team_code,birth_date,injury_status,years_experience,gsis_id",
             "sleeper_player_id", ids)
         return {row["sleeper_player_id"]: row for row in rows}
 
@@ -312,7 +302,17 @@ class Warehouse:
     def bridge(self, ids):
         return {key: player_id for key, (player_id, _) in self.sleeper_mappings(ids).items() if player_id}
 
+    def sleeper_gsis_mappings(self, ids):
+        result = {}
+        for row in self.by_ids("dim_player","gsis_id,player_id","gsis_id",ids):
+            gsis = row["gsis_id"]
+            result[gsis] = (None,"ambiguous") if gsis in result else (row["player_id"],"matched")
+        return result
+
     def history(self, asset, scoring, season):
+        if not asset["player_id"] and asset["position"] != "D/ST":
+            return []
+
         def load():
             common={"scoring_settings_id":f"eq.{scoring}","season_id":f"eq.{season}","season_type":"eq.REG"}
             fields="game_id,week,calculated_points"

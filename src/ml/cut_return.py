@@ -7,12 +7,12 @@ import os
 from pathlib import Path
 from time import sleep
 
-import httpx
 import numpy as np
 import pandas as pd
 from postgrest.exceptions import APIError
 from supabase import create_client
 
+from src.application.coverage import draft_band
 from src.application.data import CUT_RETURN_METHOD as METHOD
 from src.draft.sleeper import pages
 from src.features.weekly_snapshots import POSITIONS, download_roster
@@ -112,12 +112,14 @@ def build(client, season, cutoff, scoring, values, projections, discount):
         rosters = dict(zip(history, pool.map(download_roster,history)))
     historical = {year:cut_events(roster) for year,roster in rosters.items()}
     def identities(lo,hi):
-        return (client.table("dim_player").select("player_id,gsis_id,position")
+        return (client.table("dim_player").select("player_id,gsis_id,position,rookie_season,draft_year,draft_round")
                 .in_("position",list(PLAYER_POSITIONS)).order("player_id").range(lo,hi).execute().data)
     canonical = {}
     position_by_id = {}
+    metadata = {}
     for row in pages(identities,1000):
         position_by_id[row["player_id"]] = row["position"]
+        metadata[row["player_id"]] = row
         if row["gsis_id"]:
             if row["gsis_id"] in canonical:
                 raise ValueError("Conflicting canonical GSIS mappings in projection cohorts")
@@ -147,6 +149,7 @@ def build(client, season, cutoff, scoring, values, projections, discount):
         "on_roster":[(year,cutoff,pid,position_by_id[pid]) for year in history for pid in assigned[year]],
     }
     plans = {}
+    templates = {}
     peers_by_year = {year:set() for year in history}
     levels = projections.groupby(["position","horizon"]).replacement_points.max()
     for pid in sorted(targets):
@@ -165,6 +168,34 @@ def build(client, season, cutoff, scoring, values, projections, discount):
         plans[pid] = (pos,kind,week,replacement,cohort)
         for peer,(year,_) in cohort.items():
             peers_by_year[year].add(peer)
+
+    # Each estimate compares peers at the same completed regular-season cutoff.
+    # Include first-year assignments even if the player never scored.
+    all_assignments = alternatives["on_roster"] + alternatives["off_roster"]
+    no_prior = [row for row in alternatives["on_roster"]
+                if metadata[row[2]]["rookie_season"] == row[0] or (
+                    all(row[0]-lag in annual for lag in (1, 2, 3))
+                    and not any(row[2] in annual[row[0]-lag] for lag in (1, 2, 3)))]
+    by_draft = {band:[row for row in no_prior if metadata[row[2]]["draft_year"] == row[0]
+                      and draft_band(metadata[row[2]]["draft_round"]) == band]
+                for band in ("early_draft","middle_draft","late_draft")}
+    for pos in PLAYER_POSITIONS:
+        replacement = {h:float(levels.get((pos,h),np.nan)) for h in range(4)}
+        if not all(math.isfinite(v) for v in replacement.values()):
+            continue
+        for kind, population in (("limited_history", no_prior),
+                                 ("off_roster", alternatives["off_roster"]),
+                                 ("on_roster", alternatives["on_roster"]), *by_draft.items()):
+            cohort = comparable_players(population,annual,None,pos,cutoff,season)
+            basis = kind
+            if len(cohort)<MIN_SAMPLE and kind not in by_draft:
+                basis = "position"
+                cohort = comparable_players(all_assignments,annual,None,pos,cutoff,season)
+            if len(cohort)<MIN_SAMPLE:
+                continue
+            templates[pos,kind] = (replacement,cohort,basis)
+            for peer,(year,_) in cohort.items():
+                peers_by_year[year].add(peer)
 
     def scores_for_year(year):
         scores={}
@@ -200,16 +231,14 @@ def build(client, season, cutoff, scoring, values, projections, discount):
         estimates[pid] = dict(position=pos,cut_week=recently_cut.get(pid),cohort_kind=kind,
                               team=current_assignment.get(pid) if kind=="on_roster" else None,
                               status="estimated",scenario=scenario)
-    return {"method":METHOD,"status":"ready","estimates":estimates}
-
-
-def build_optional(client, season, cutoff, scoring, values, projections, discount):
-    try:
-        return build(client,season,cutoff,scoring,values,projections,discount)
-    except (APIError, httpx.HTTPError, OSError, ValueError) as error:
-        # An optional estimate must not prevent publication of the validated regular models.
-        print(f"Cut-return estimates unavailable ({type(error).__name__})",flush=True)
-        return {"method":METHOD,"status":"unavailable","estimates":{}}
+    positional = {}
+    for (pos,kind),(replacement,cohort,basis) in templates.items():
+        scenario = estimate((),annual,None,pos,cutoff,season,replacement,discount,anchor,
+                            weekly=weekly,as_of=cutoff,cohort=cohort)
+        positional.setdefault(pos,{})[kind] = dict(position=pos,cut_week=None,cohort_kind=basis,
+                                                   team=None,status="estimated",scenario=scenario)
+    return {"method":METHOD,"status":"ready","estimates":estimates,
+            "positional":positional,"scoring_settings_id":scoring,"season_id":season,"cutoff_week":cutoff}
 
 
 def main():

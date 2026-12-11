@@ -18,6 +18,8 @@ on:
         default: 2026
 permissions:
   contents: read
+env:
+  PROJECTION_COVERAGE_LEAGUES: ${{ vars.PROJECTION_COVERAGE_LEAGUES }}
 concurrency:
   group: weekly-dst-refresh
   cancel-in-progress: false

@@ -11,3 +11,5 @@
 \ir ../../database/migrations/008_phase3_special_teams.sql
 \ir ../../database/migrations/009_phase4_draft_pick_valuation.sql
 \ir ../../database/migrations/010_phase4_draft_pick_invariants.sql
+\ir ../../database/migrations/011_mandatory_roster_projection_coverage.sql
+\ir ../../sql/weekly_stats_season_pagination_index.sql

@@ -1,4 +1,4 @@
--- Run after migrations 001–010 with the empty-warehouse baseline.
+-- Run after the empty-warehouse bootstrap.
 BEGIN;
 
 INSERT INTO public.dim_season (season_id, is_current) VALUES (2099, true);
@@ -52,6 +52,59 @@ BEGIN
         OR has_function_privilege('anon','public.calculate_player_weekly_scores(uuid,integer,integer,text,text)','EXECUTE')
         OR has_function_privilege('service_role','public.calculate_team_weekly_scores_core(uuid,integer,integer,text,text)','EXECUTE') THEN
         RAISE EXCEPTION 'Bootstrap gave access to private scoring objects';
+    END IF;
+END;
+$$;
+
+-- Isolate the new wrapper's input contract from the existing model contract.
+-- The stub and fixtures are rolled back together.
+CREATE OR REPLACE FUNCTION public.publish_fantasy_asset_projections_validated_models(
+    p_model_version text, p_scoring_settings_id uuid, p_season integer, p_cutoff_week integer,
+    p_assumptions jsonb, p_projections jsonb, p_values jsonb, p_run_key text
+) RETURNS uuid LANGUAGE sql SET search_path = '' AS $$
+    SELECT '00000000-0000-0000-0000-000000000099'::uuid
+$$;
+
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE
+    scoring constant uuid := '00000000-0000-0000-0000-000000000075';
+    fallback constant jsonb := '{"position":"TE","status":"estimated","scenario":{
+        "method":"historical_player_cohort_v3","projected_points":[4,12,8,6],
+        "replacement_points":[1,6,6,6],"expected_trade_scale_value":2}}';
+    assumptions jsonb := jsonb_build_object('required_rosters','{"73":{"123":"asset-1"}}'::jsonb,
+        'cut_return',jsonb_build_object('scoring_settings_id',scoring,'season_id',2099,'cutoff_week',1,
+            'method','historical_player_cohort_v3','status','ready','estimates',jsonb_build_object('asset-1',fallback)));
+    malformed jsonb;
+    first_run uuid;
+BEGIN
+    IF has_function_privilege('service_role',
+        'public.publish_fantasy_asset_projections_validated_models(text,uuid,integer,integer,jsonb,jsonb,jsonb,text)',
+        'EXECUTE') OR has_function_privilege('service_role',
+        'public.publish_weekly_projections(text,uuid,integer,integer,jsonb,jsonb,jsonb,text)','EXECUTE')
+        OR has_table_privilege('service_role','public.current_projection_publication','UPDATE')
+        OR has_function_privilege('authenticated',
+        'public.publish_fantasy_asset_projections(text,uuid,integer,integer,jsonb,jsonb,jsonb,text)','EXECUTE') THEN
+        RAISE EXCEPTION 'Projection RPC permissions allow bypass';
+    END IF;
+    FOREACH malformed IN ARRAY ARRAY[
+        assumptions - 'required_rosters',
+        jsonb_set(assumptions,'{required_rosters,73}','{"123":"asset-1","124":"asset-1"}'),
+        assumptions #- '{cut_return,estimates,asset-1}',
+        jsonb_set(assumptions,'{cut_return,cutoff_week}','0'),
+        jsonb_set(assumptions,'{cut_return,estimates,asset-1,scenario,projected_points}','[4,12,null,6]')
+    ] LOOP
+        BEGIN
+            PERFORM public.publish_fantasy_asset_projections('fixture',scoring,2099,1,malformed,'[]','[]','fixture');
+            RAISE EXCEPTION 'Fixture was incorrectly published';
+        EXCEPTION WHEN raise_exception THEN
+            IF SQLERRM='Fixture was incorrectly published' THEN RAISE; END IF;
+        END;
+    END LOOP;
+    first_run := public.publish_fantasy_asset_projections('fixture',scoring,2099,1,assumptions,'[]','[]','fixture');
+    IF first_run IS NULL OR first_run IS DISTINCT FROM
+        public.publish_fantasy_asset_projections('fixture',scoring,2099,1,assumptions,'[]','[]','fixture') THEN
+        RAISE EXCEPTION 'Valid roster expected to reach the underlying publication RPC';
     END IF;
 END;
 $$;

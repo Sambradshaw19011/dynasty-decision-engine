@@ -11,10 +11,12 @@ import pandas as pd
 from supabase import create_client
 from threadpoolctl import threadpool_limits
 
+from src.application.data import Sleeper, Warehouse, starter_slots, team_code
+from src.application.league import league_data
 from src.features.dst_snapshots import extract as extract_defenses
 from src.features.enrich_usage import BUCKET
 from src.features.weekly_snapshots import POSITIONS, download_roster, run as extract_players
-from src.ml.cut_return import build_optional as cut_return_estimates
+from src.ml.cut_return import build as cut_return_estimates
 from src.ml.valuation import POSITION_ALIASES, value_weekly_players
 from src.ml.weekly_forecasts import CANDIDATES, TARGETS, apply_models, prepare, run
 from src.ml.weekly_inference import load_bundle, register
@@ -102,7 +104,60 @@ def verify_offense(client, offensive, setting, season, cutoff, model_version):
     print(f"Verified {len(new)} unchanged offensive forecasts at the same cutoff and model version", flush=True)
 
 
-def publish(client, setting, season, league, discount):
+def validate_rosters(body, league):
+    """Reconcile authoritative rosters before making any publication RPC."""
+    scoring, season, cutoff = (body[key] for key in ("p_scoring_settings_id","p_season","p_cutoff_week"))
+    warehouse, source = Warehouse(scoring), Sleeper()
+    config = warehouse.rows("fact_league_scoring_settings","fantasy_league_id,settings",
+                            {"scoring_settings_id":f"eq.{scoring}"},cap=1)[0]
+    configured_league = warehouse.rows("dim_fantasy_league","external_league_id",
+        {"fantasy_league_id":f"eq.{config['fantasy_league_id']}"},cap=1)[0]
+    profile = dict(scoring_settings_id=scoring, scoring=config["settings"],
+                   league_id=configured_league["external_league_id"])
+    evidence = body["p_assumptions"]["cut_return"]
+    profile.update(season_id=season,cutoff_week=cutoff,slots=starter_slots(league["roster_positions"]),
+                   teams=league["total_teams"],anchor=max(row["value"] for row in body["p_values"]))
+    positions = {row["position"] for row in body["p_values"] if row["trade_eligible"]} - {"D/ST"}
+    missing = [(pos,kind) for pos in sorted(positions)
+               for kind in ("limited_history","on_roster","off_roster")
+               if kind not in evidence["positional"].get(pos,{})]
+    if missing:
+        raise ValueError(f"Missing live reconciliation cohorts: {missing}")
+    teams = {row["team_id"]:team_code(row["nflverse_team_code"]) for row in warehouse.rows(
+        "dim_team","team_id,nflverse_team_code",cap=150)}
+    assets = {}
+    for row in body["p_values"]:
+        aid = row["asset_id"]
+        defense = row["position"] == "D/ST"
+        assets[aid] = dict(row,player_id=None if defense else aid,name=aid,
+                           team=teams.get(aid,"") if defense else "",projections=[])
+    for row in body["p_projections"]:
+        assets[row["asset_id"]]["projections"].append(dict(row,target_season_id=season+row["horizon"]))
+    warehouse.add_cut_assets(assets,profile,evidence["estimates"])
+    configured = os.getenv("PROJECTION_COVERAGE_LEAGUES", "").split(",")
+    league_ids = dict.fromkeys([profile["league_id"], *(item.strip() for item in configured if item.strip())])
+    required = {}
+    for league_id in league_ids:
+        snapshot = dict(profile=profile,assets=assets,picks={},coverage_evidence=evidence)
+        resolved = league_data(source,warehouse,league_id,snapshot,validate=True,player_only=True)
+        required[league_id] = {row["source_id"]:row["asset_id"]
+                               for team in resolved["teams"] for row in team["members"]}
+        if not required[league_id]:
+            raise ValueError(f"Sleeper league {league_id} has no roster assets to validate")
+        for member_id in required[league_id].values():
+            if member_id in assets:
+                continue
+            row = snapshot["assets"][member_id]
+            if row["player_id"]:
+                evidence["estimates"][member_id] = row["cut_return"]
+            else:
+                evidence.setdefault("source_estimates", {})[member_id] = row["cut_return"]
+        print(f"Validated four horizons and valuation for {len(required[league_id])} Sleeper assets in {league_id}",
+              flush=True)
+    return required
+
+
+def publish(client, setting, season, league, discount, *, validate_only=False):
     rows = client.table("dim_projection_model_version").select("artifact_path,manifest").eq(
         "scoring_settings_id", setting).eq("training_through", season - 1).order(
         "created_at", desc=True).order("model_version").execute().data
@@ -143,7 +198,12 @@ def publish(client, setting, season, league, discount):
                              ("p_values", values, ["player_id"])]:
         ordered = frame.sort_values(sort).rename(columns={"player_id": "asset_id"}).astype(object)
         body[key] = ordered.where(ordered.notna(), None).to_dict("records")
+    body["p_assumptions"]["required_rosters"] = validate_rosters(body, league)
     body["p_run_key"] = hashlib.sha256(json.dumps(body, sort_keys=True, allow_nan=False).encode()).hexdigest()
+    if validate_only:
+        print(f"Validated {len(detail)} model forecasts and roster coverage for season {season}, week {cutoffs[0]}",
+              flush=True)
+        return
     run_id = client.rpc("publish_fantasy_asset_projections", body).execute().data
     for view, expected in [("v_current_fantasy_asset_projections", len(detail)),
                            ("v_current_fantasy_asset_valuations", len(values))]:
@@ -161,8 +221,11 @@ def main():
     parser.add_argument("--start", type=int, default=2005)
     parser.add_argument("--scoring-settings-id")
     parser.add_argument("--discount", type=float, default=.85)
+    parser.add_argument("--validate-only",action="store_true",help="Build and validate a publish payload without writing it")
     parser.add_argument("--output", type=Path, default=Path("data/processed/special_teams"))
     args = parser.parse_args()
+    if args.validate_only and args.operation != "publish":
+        parser.error("--validate-only requires the publish operation")
     client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
     setting, season, league = configuration(client, args.scoring_settings_id, args.season)
     if args.operation == "train":
@@ -171,7 +234,7 @@ def main():
         args.output.mkdir(parents=True, exist_ok=True)
         download_roster(season).to_parquet(args.output / f"{season}.parquet", index=False)
     else:
-        publish(client, setting, season, league, args.discount)
+        publish(client, setting, season, league, args.discount, validate_only=args.validate_only)
 
 
 if __name__ == "__main__":

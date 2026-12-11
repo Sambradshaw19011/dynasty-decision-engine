@@ -5,7 +5,10 @@ on:
       - 'src/application/**'
       - 'frontend/**'
       - 'tests/*application*.py'
+      - 'tests/sql/**'
+      - 'database/**'
       - 'requirements-app.txt'
+      - 'scripts/smoke_phase6.py'
       - '.github/workflows/phase4-application.yml'
       - 'Dockerfile'
   workflow_dispatch:
@@ -54,6 +57,13 @@ jobs:
         env:
           PGPASSWORD: fixture-only
         run: psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f tests/sql/phase4_draft_fixture.sql -f database/migrations/009_phase4_draft_pick_valuation.sql -f database/migrations/010_phase4_draft_pick_invariants.sql -f tests/sql/phase4_draft_publication.sql
+      - name: Bootstrap a separate empty fixture database and verify scoring
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c 'ALTER ROLE service_role BYPASSRLS'
+          createdb -h 127.0.0.1 -U postgres phase7_bootstrap_fixture
+          psql -h 127.0.0.1 -U postgres -d phase7_bootstrap_fixture -v ON_ERROR_STOP=1 -f tests/sql/phase7_bootstrap.sql -f tests/sql/phase7_scoring.sql
       - name: Lint, typecheck and build frontend
         working-directory: frontend
         run: |
@@ -82,8 +92,11 @@ jobs:
         run: npm run test:e2e
       - name: Build and exercise a private deployment image
         run: |
-          docker build -t dynasty-app-ci .
-          docker run --rm dynasty-app-ci python -c 'from fastapi.testclient import TestClient; from src.application.api import app; c=TestClient(app); assert c.get("/api/health").json()=={"status":"ok"}; assert c.get("/").status_code==200'
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t dynasty-app-ci .
+          container=$(docker run --rm -d -p 127.0.0.1:8080:8000 dynasty-app-ci)
+          trap 'docker stop "$container"' EXIT
+          curl --fail --silent --show-error --max-time 3 --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/api/health
+          python -m scripts.smoke_phase6 http://127.0.0.1:8080
       - uses: actions/upload-artifact@v4
         if: always()
         with:

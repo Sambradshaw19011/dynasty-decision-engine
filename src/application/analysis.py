@@ -1,5 +1,6 @@
 """Lineup optimization and comparable player/pick trade evaluation."""
 from datetime import date
+from math import isfinite
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -8,6 +9,16 @@ from src.ml.valuation import LEAGUE_SLOTS,SPECIAL_SLOTS
 from .data import DataError, POSITIONS
 
 SLOTS = {**LEAGUE_SLOTS,**SPECIAL_SLOTS}
+
+def projected_ppg(projection):
+    """Use only an explicit published rate or a matching projection denominator."""
+    rate = projection.get("projected_points_per_game")
+    if rate is not None and isfinite(rate):
+        return float(rate)
+    points, games = projection.get("projected_points"), projection.get("projected_games")
+    if points is not None and games is not None and isfinite(points) and isfinite(games) and games > 0:
+        return float(points / games)
+    return None
 
 
 def optimize(assets, slots, horizon):
@@ -28,7 +39,8 @@ def optimize(assets, slots, horizon):
     for idx,chosen in zip(row,col):
         player=assets[chosen] if chosen<len(assets) else None
         starters.append({"slot":slots[idx],"asset_id":player["asset_id"] if player else None,
-                         "name":player["name"] if player else None,"points":float(-costs[idx,chosen]) if player else None})
+                         "name":player["name"] if player else None,"points":float(-costs[idx,chosen]) if player else None,
+                         "points_per_game":projected_ppg(player["projections"][horizon]) if player else None})
     return {"points":sum(s["points"] for s in starters if s["points"] is not None),"starters":starters,
             "filled":sum(s["asset_id"] is not None for s in starters),"slots":len(slots)}
 
@@ -45,6 +57,13 @@ def roster_report(team,snapshot):
                 active[asset["asset_id"]]=asset
     horizon=[dict(optimize(list(active.values()),profile["slots"],h),horizon=h,year=profile["season_id"]+h)
              for h in range(4)]
+    active_members=[member for member in team["members"] if member["status"] not in ("IR","Taxi")]
+    for h,detail in enumerate(horizon):
+        missing=sum(member["asset_id"] not in active
+                    or active[member["asset_id"]]["projections"][h]["projected_points"] is None
+                    for member in active_members)
+        detail["missing_projections"]=missing
+        detail["complete"]=not missing and detail["filled"]==detail["slots"]
     depth=[]
     for pos in POSITIONS:
         group=[a for a in active.values() if a["position"]==pos]
@@ -56,16 +75,23 @@ def roster_report(team,snapshot):
                               if a["position"]==pos and a["trade_eligible"]),None)
             best=max((r["projected_points"] for r in projection if r["projected_points"] is not None),default=None)
             gaps.append(best-replacement if best is not None and replacement is not None else None)
-        depth.append(dict(position=pos,active=len(group),required=required,need=len(group)<required,
-                          replacement_gaps=gaps))
+        identified=sum(member["position"]==pos for member in active_members)
+        depth.append(dict(position=pos,active=identified,projected=len(group),required=required,
+                          need=identified<required,replacement_gaps=gaps))
     ages=[]
     asof=date(profile["season_id"],9,1)
-    for asset in known.values():
-        if asset["player_id"] and asset.get("birth_date"):
-            born=date.fromisoformat(asset["birth_date"])
+    for member in team["members"]:
+        asset=known.get(member["asset_id"],{})
+        birth_date=member.get("birth_date") or asset.get("birth_date")
+        if member["position"]!="D/ST" and birth_date:
+            try:
+                born=date.fromisoformat(birth_date)
+            except ValueError:
+                continue
             ages.append(asof.year-born.year-((asof.month,asof.day)<(born.month,born.day)))
     priced_picks=[p["trade_value"] for p in team["picks"] if p["trade_value"] is not None]
-    return {"team_id":team["id"],"name":team["name"],"roster_value":sum(a["trade_value"] for a in known.values()),
+    return {"team_id":team["id"],"name":team["name"],
+            "roster_value":sum(a["trade_value"] for a in known.values()) if known else None,
             "priced_assets":len(known),"unpriced_assets":sum(m["mapping"]!="priced" for m in team["members"]),
             "draft_value":sum(priced_picks) if priced_picks else None,"unpriced_picks":len(team["picks"])-len(priced_picks),
             "horizons":horizon,"depth":depth,"age_distribution":{key:sum(lo<=a<hi for a in ages)
@@ -78,19 +104,27 @@ def analyze_league(league,snapshot):
     reports=[roster_report(team,snapshot) for team in league["teams"]]
     for report in reports:
         for h,detail in enumerate(report["horizons"]):
-            complete=[r["horizons"][h] for r in reports if not r["unpriced_assets"]
-                      and r["horizons"][h]["filled"]==r["horizons"][h]["slots"]]
+            complete=[r["horizons"][h] for r in reports
+                      if r["horizons"][h]["slots"] and r["horizons"][h]["filled"]==r["horizons"][h]["slots"]]
             detail["league_rank"]=(1+sum(other["points"]>detail["points"] for other in complete)
-                if not report["unpriced_assets"] and detail["filled"]==detail["slots"] else None)
+                if detail["slots"] and detail["filled"]==detail["slots"] else None)
             detail["ranked_teams"]=len(complete)
-        rank=report["horizons"][0]["league_rank"]
-        report["outlook"]=("Incomplete coverage" if rank is None else
-            "Contender heuristic" if rank<=max(1,len(reports)//3) else
-            "Rebuild heuristic" if rank>2*len(reports)//3 else "Middle-tier heuristic")
     return {"status":"ready","teams":reports}
 
 
-def evaluate_trade(request,snapshot,league=None):
+def exchange(team, outgoing, incoming, other):
+    players = {key for kind, key, _ in outgoing if kind == "asset"}
+    picks = {key for kind, key, _ in outgoing if kind == "pick"}
+    gained_players = {key for kind, key, _ in incoming if kind == "asset"}
+    gained_picks = {key for kind, key, _ in incoming if kind == "pick"}
+    return dict(team,
+                members=[row for row in team["members"] if row["asset_id"] not in players]
+                + [dict(row, status="Bench") for row in other["members"] if row["asset_id"] in gained_players],
+                picks=[row for row in team["picks"] if row["id"] not in picks]
+                + [dict(row, current_roster_id=team["id"]) for row in other["picks"] if row["id"] in gained_picks])
+
+
+def evaluate_trade(request,snapshot,league=None, *, roster_scenarios=None):
     profile=snapshot["profile"]
     if request.player_run_id!=profile["player_run_id"] or request.scoring_settings_id!=profile["scoring_settings_id"]:
         raise DataError("The player publication changed. Refresh before comparing.",409,"stale_publication")
@@ -133,6 +167,8 @@ def evaluate_trade(request,snapshot,league=None):
                 row=snapshot["picks"].get(valuation_id)
                 if not row:
                     raise DataError("The pick is outside the priced calendar",422,"unpriced_leg")
+                if owned and leg.scenario:
+                    owned=dict(owned,valuation_id=valuation_id,trade_value=row["trade_value"])
                 if not team:
                     group=(row["draft_year"],row["round_number"])
                     if group in generic_picks and (generic_picks[group] or not row["slot"]):
@@ -160,18 +196,25 @@ def evaluate_trade(request,snapshot,league=None):
     if league:
         changes=[]
         for rid,outgoing,incoming in [(request.roster_a,payload[0],payload[1]),(request.roster_b,payload[1],payload[0])]:
-            before=teams[rid]
-            removed={item["identity"] for item in outgoing if item["kind"]=="asset"}
-            removed_picks={item["identity"] for item in outgoing if item["kind"]=="pick"}
-            after=dict(before,members=[m for m in before["members"] if m["asset_id"] not in removed]
-                       +[item["member"] for item in incoming if item["kind"]=="asset"],
-                       picks=[p for p in before["picks"] if p["id"] not in removed_picks]
-                       +[item["pick"] for item in incoming if item["kind"]=="pick"])
+            scenario_picks={item["identity"]:item["pick"] for item in outgoing if item["kind"]=="pick"}
+            before=dict(teams[rid], picks=[scenario_picks.get(pick["id"],pick) for pick in teams[rid]["picks"]])
+            legs = lambda items: [(item["kind"], item["identity"], item["raw_value"]) for item in items]
+            other = teams[request.roster_b if rid == request.roster_a else request.roster_a]
+            after = exchange(before, legs(outgoing), legs(incoming), other)
+            incoming_picks={item["identity"]:item["pick"] for item in incoming if item["kind"]=="pick"}
+            after["picks"]=[dict(pick, trade_value=incoming_picks[pick["id"]]["trade_value"],
+                                  valuation_id=incoming_picks[pick["id"]]["valuation_id"])
+                            if pick["id"] in incoming_picks else pick for pick in after["picks"]]
+            if roster_scenarios is not None:
+                roster_scenarios[rid] = after
             old,new=roster_report(before,snapshot),roster_report(after,snapshot)
-            deltas=[a["points"]-b["points"] for a,b in zip(new["horizons"],old["horizons"])]
+            deltas=[a["points"]-b["points"] if a["complete"] and b["complete"] else None
+                    for a,b in zip(new["horizons"],old["horizons"])]
             changes.append({"before":old,"after":new,"starter_deltas":deltas,
-                "context":"Improves projected immediate starters" if deltas[0]>0 else
-                 "Adds modeled draft capital" if (new["draft_value"] or 0)>(old["draft_value"] or 0)
+                "context":"Starter production comparison has incomplete coverage" if deltas[0] is None else
+                 "Improves projected immediate starters" if deltas[0]>0 else
+                 "Adds modeled draft capital" if not (new["unpriced_picks"] or old["unpriced_picks"]
+                    or league["unknown_pick_ownership"]) and (new["draft_value"] or 0)>(old["draft_value"] or 0)
                  else "Review depth and future starter changes"})
         result["teams"]=changes
     return result

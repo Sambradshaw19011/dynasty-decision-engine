@@ -20,6 +20,14 @@ See [docs/architecture.md](docs/architecture.md), [docs/data_sources.md](docs/da
 | 4 | Read-only league import, rankings, rookie pick valuation and trade evaluation |
 | 5 | Season simulations, postseason odds, team strategy, trade recommendations, player risk and heuristic rookie pick scenarios |
 | 6 | Final production deployment and project submission |
+| 7 | SRS traceability, roster identity reconciliation, scoring profile selection and release acceptance |
+
+See the [Phase 7 acceptance report](docs/phase-7-acceptance-report.md),
+[player coverage audit](docs/phase-7-player-coverage.md),
+[SRS traceability](docs/phase-7-srs-traceability.md),
+[proposed SRS amendment](docs/phase-7-srs-amendment.md) and
+[release checklist](docs/phase-7-release-checklist.md). The current app
+uses the [Phase 6 design and league workflows](docs/phase-6/user-guide.md).
 
 For the local application command, environment variables, analytics API and
 acceptance checks, see [Phase 5 implementation and verification](docs/phase-5-completion.md).
@@ -34,6 +42,7 @@ The preserved exploration notebooks are:
 ### Requirements
 
 - Python 3.11 or newer
+- Node 22 and npm for production frontend builds
 - Git
 - VS Code (recommended)
 
@@ -55,19 +64,31 @@ source .venv/bin/activate
 
 ```bash
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -c requirements-phase3.txt -r requirements.txt -r requirements-app.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
 Copy `.env.example` to `.env` and add the backend credentials for the database
 you are authorized to use. Git ignores `.env`. The Playwright fixture works
 without live credentials.
 
-### Verify the setup
+### Run the application
 
 ```bash
-python -m src.main
-pytest
+python -m uvicorn src.application.api:app --host 127.0.0.1 --port 8174
 ```
+
+Open [the local application](http://127.0.0.1:8174). The Settings page accepts
+published scoring profiles. Player, roster and draft analyses stay on the
+selected profile's model scale. The application reads public Sleeper leagues
+and analyzes hypothetical trades in memory.
+
+For the full tests, install the training and SQL test dependencies with
+`python -m pip install -c requirements-phase3.txt pyarrow xgboost lightgbm catboost`.
+Run `python -m pytest -q`, `npm --prefix frontend run lint`, and
+`npm --prefix frontend run typecheck`. The acceptance report records browser,
+SQL, model and release-image verification.
 
 ## Repository guide
 
@@ -78,10 +99,9 @@ pytest
 - `database/migrations/`: PostgreSQL schema, scoring and publication migrations
 - `src/application/`: FastAPI, Sleeper and Supabase adapters, and decision services
 - `src/ingestion/`: NFLverse and Sleeper ingestion
-- `src/processing/`: future data cleaning and transformation
-- `src/features/`, `src/models/`, `src/valuation/`: future modeling and dynasty valuation
-- `src/analytics/`: future roster, player, usage, and matchup analysis
-- `src/validation/`: future data and database validation
+- `src/features/` and `src/ml/`: feature extraction, model evaluation, prediction and valuation
+- `src/draft/`: rookie draft ingestion, methodology and publication
+- `src/validation/`: player mapping review and validation
 - `notebooks/exploratory_analysis/`: preserved source research notebooks
 - `tests/`: automated tests
 - `docs/`: architecture, sources, schema plan, dictionary, and pipeline status

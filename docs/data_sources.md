@@ -1,17 +1,13 @@
-# Data sources
+﻿# Source register and attribution
 
-## NFLverse
+Phase 7 checked public source documentation and performed read-only Sleeper/NFLverse roster reconciliation on December 8, 2026. The project stores exact acquisition timestamps and source/version identifiers where available in Parquet manifests, ingestion journals and source audit rows. Coverage below refers to the warehouse evidence recorded in [Phase 3](phase3-warehouse.md) and the [Phase 7 acceptance report](phase-7-acceptance-report.md).
 
-NFLverse is authoritative for football facts: player biographical/physical attributes where available, GSIS and other NFL identifiers, teams, schedules and game metadata, weekly/seasonal football statistics, snaps/participation, advanced metrics, injuries, depth charts, and play-by-play.
+| Source and dataset | Coverage/use | Terms and attribution |
+| --- | --- | --- |
+| NFLverse data releases | Play-by-play 2005–2026 in documented inventory; players, teams, schedules, weekly stats and weekly rosters. Historical training uses completed 2005–2025 labels. Dec. 8 replay sampled public weekly rosters for 2016–2026. | Credit nflverse and applicable contributors. The general repository lists CC BY 4.0. Preserve provenance and check dataset-specific upstream terms before redistributing source data. [NFLverse data](https://github.com/nflverse/nflverse-data) |
+| NFLverse participation, NFL NGS and FTN Data | Documented archive 2016–2025. FTN releases participation after postseason. Individual pass routes are outside this source’s observations. | CC BY-SA 4.0. Credit NFL NextGenStats via nflverse through 2022 and FTN Data via nflverse from 2023 onward. Apply applicable share-alike terms to distributed adapted participation data. [Participation source and license](https://nflreadr.nflverse.com/reference/load_participation.html) |
+| Pro Football Reference via nflverse | Documented snap archive 2013–2025. Upstream starts in 2012. | Credit Pro Football Reference via nflverse. Dataset-specific raw redistribution permissions were not verified for this release. [PFR snap source](https://nflreadr.nflverse.com/reference/load_snap_counts.html) |
+| Sleeper public API | Launch league, directory, rosters, standings, matches, ownership and actual rookie selections. Phase 7 read on Dec. 8. Draft ingest timestamp is Dec. 2, 2026 20:48 UTC. | Credit Sleeper. The public read-only API is available for noncommercial use. Seek separate permission for commercial use. Retain minimal public league data needed for analysis. [Sleeper API](https://docs.sleeper.com/) |
+| Fantasy Orphans, FootballADP, FantasyPros | Research references for possible rookie pick observations. No ADP dataset imported for the existing valuation. | No redistribution rights inferred. Source links and evidence are recorded in the [draft report](phase4-draft-picks.md). |
 
-The existing [NFLverse exploration notebook](../notebooks/exploratory_analysis/explore_nflverse.ipynb) is research, not a production client. Before ingestion is implemented, verify each dataset's current schema, coverage, update cadence, and licensing/usage requirements. Exclude NFLverse fantasy-point, expected-fantasy-point, ranking, and projection fields from fantasy-truth tables.
-
-## Sleeper
-
-Sleeper is authoritative for fantasy-specific data, including its player directory and identifiers, league scoring/settings, rosters, matchups, drafts, transactions, and fantasy points/statistics only where a supported source is verified.
-
-The existing [Sleeper exploration notebook](../notebooks/exploratory_analysis/explore_sleeper.ipynb) is research, not a production client. Verify endpoint behavior, historical coverage, rate limits, and response schemas before building ingestion. Do not assume a historical fantasy-stat endpoint is officially supported or available.
-
-## Capture and provenance
-
-Raw API responses and source files should be retained separately by source. Record the source endpoint/dataset, retrieval timestamp, and coverage with each extract. Keep unmatched/ambiguous player identity candidates available for review rather than silently discarding or forcing a mapping.
+Published fantasy totals are calculated using the configured league. NFLverse football stats are inputs. NFLverse-provided fantasy points are not the canonical scoring output. The [data pipeline](pipeline_documentation.md) records the separation between provider data, normalized records, modeled scores and publications.

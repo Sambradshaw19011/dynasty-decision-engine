@@ -49,6 +49,7 @@ def playoff(seeds, weekly, size, reseed):
         scores = weekly.pop(0)
         rows = np.arange(len(seeds))[:, None]
         winners = np.where(scores[rows, seeds[:, left]] >= scores[rows, seeds[:, right]], left, right)
+        # Sleeper's fixed bracket pairs seed 1 with the winner of 3 vs 6.
         ordered = np.column_stack((np.zeros(len(seeds), dtype=int), winners[:, 0],
                                    winners[:, 1], np.ones(len(seeds), dtype=int)))
     else:
@@ -83,6 +84,25 @@ def continue_bracket(bracket, index, ranks, scores):
     return winners[bracket["final"]]
 
 
+def qualification_locks(ids, settled, remaining, size, divisions):
+    """Conservative record-only bounds. Equal records leave tiebreaks open."""
+    locked = {}
+    maximum = settled + 2 * remaining
+    reserved = len(set(divisions.values())) if divisions else 0
+    for i, roster in enumerate(ids):
+        peers = [j for j, other in enumerate(ids) if j != i and divisions
+                 and divisions[other] == divisions[roster]]
+        if divisions and all(settled[i] > maximum[j] for j in peers):
+            locked[roster] = True
+        elif sum(maximum[j] >= settled[i] for j in range(len(ids)) if j != i) < size - reserved:
+            locked[roster] = True
+        elif (not divisions or any(settled[j] > maximum[i] for j in peers)) and (
+            size == reserved or sum(settled > maximum[i]) >= size
+        ):
+            locked[roster] = False
+    return locked
+
+
 def simulate(league, context, trials, seed, bracket, *, include_trials=False):
     teams = sorted(league["teams"], key=lambda team: team["id"])
     ids = [team["id"] for team in teams]
@@ -92,10 +112,13 @@ def simulate(league, context, trials, seed, bracket, *, include_trials=False):
     points = np.zeros(wins.shape)
     against = np.zeros_like(points)
     size = context["playoff_size"]
-    running = context.get("running_bracket") if bracket == "fixed" else None
+    rules = context.get("playoff_rules", {})
+    imported_mode = rules.get("mode")
+    mode = imported_mode or (bracket if bracket in ("fixed", "reseed") else None)
+    running = context.get("running_bracket") if mode == "fixed" else None
     weeks = context["regular"]
     future = sorted(set(weeks) - set(context["completed"]))
-    if (bracket == "unconfirmed" or size not in (2, 4, 6, 8) or size > len(ids)
+    if (mode is None or rules.get("qualification_reason") or size not in (2, 4, 6, 8) or size > len(ids)
             or not context.get("single_week_playoffs", True)):
         playoff_weeks = []
         running = None
@@ -138,12 +161,17 @@ def simulate(league, context, trials, seed, bracket, *, include_trials=False):
         week_scores[week] = np.round(scores, 2)
 
     index = {rid: i for i, rid in enumerate(ids)}
+    settled = np.zeros(len(ids), dtype=int)
+    median_game = context.get("median_game")
     for week, games in sorted(weeks.items()):
         week_points = np.zeros_like(points)
         for a, b, actual_a, actual_b in games:
             i, j = index[a], index[b]
             if week in context["completed"]:
                 sa, sb = actual_a, actual_b
+                result = 2 if sa > sb else 0 if sa < sb else 1
+                settled[i] += result
+                settled[j] += 2 - result
             else:
                 sa, sb = week_scores[week][:, i], week_scores[week][:, j]
             wins[:, i] += sa > sb
@@ -157,13 +185,16 @@ def simulate(league, context, trials, seed, bracket, *, include_trials=False):
             against[:, i] += sb
             against[:, j] += sa
         points += week_points
-        if context.get("median_game"):
+        if median_game:
             median = np.median(week_points, axis=1, keepdims=True)
             wins += week_points > median
             losses += week_points < median
             ties += week_points == median
+            if week in context["completed"]:
+                settled += 2 * (week_points[0] > median[0]) + (week_points[0] == median[0])
     # An unresolved exact standings tie is randomized with a reproducible draw.
-    seeds = np.lexsort((rng.random(wins.shape), -np.round(against, 2),
+    tiebreaks = np.random.default_rng(np.random.SeedSequence([seed, 1])).random(wins.shape)
+    seeds = np.lexsort((tiebreaks, -np.round(against, 2),
                         -np.round(points, 2), -(2*wins+ties)), axis=1)
     divisions = context.get("divisions")
     if divisions:
@@ -176,14 +207,32 @@ def simulate(league, context, trials, seed, bracket, *, include_trials=False):
         seeds = np.take_along_axis(seeds, np.argsort(priority, axis=1, kind="stable"), axis=1)
     ranks = seeds.argsort(axis=1) + 1
     champions = (continue_bracket(running, index, ranks, week_scores) if running else
-                 playoff(seeds, [week_scores[w] for w in playoff_weeks], size, bracket == "reseed") if playoff_weeks else None)
+                 playoff(seeds, [week_scores[w] for w in playoff_weeks], size, mode == "reseed") if playoff_weeks else None)
     actual = context.get("actual_playoffs")
     if actual:
         champions = np.full(trials, index[actual["champion"]])
-    probabilities_available = bool(playoff_weeks or actual)
-    known_qualifiers = actual or running
-    qualified = (np.broadcast_to([rid in known_qualifiers["qualified"] for rid in ids], ranks.shape)
-                 if known_qualifiers else ranks <= size)
+    observed = (actual or running or {}).get("qualified") or context.get("observed_qualifiers")
+    qualification_reason = rules.get("qualification_reason")
+    if not 2 <= size <= len(ids):
+        qualification_reason = qualification_reason or "Unsupported playoff field size."
+    if context["observed_through"] >= context["playoff_start"] and not observed:
+        qualification_reason = qualification_reason or "The observed playoff field is unavailable."
+    qualification_reason = None if observed else qualification_reason
+    locks = ({rid: rid in observed for rid in ids} if observed else
+             qualification_locks(ids, settled, len(future) * (2 if median_game else 1), size, divisions)
+             if not qualification_reason else {})
+    qualified = (np.broadcast_to([rid in observed for rid in ids], ranks.shape)
+                 if observed else ranks <= size if not qualification_reason else None)
+    championship_reason = None
+    if champions is None:
+        if not context.get("single_week_playoffs", True):
+            championship_reason = "Sleeper did not confirm supported one-week playoff rounds."
+        elif mode is None:
+            championship_reason = "Sleeper playoff seeding mode could not be resolved."
+        elif size not in (2, 4, 6, 8):
+            championship_reason = "The championship simulator does not support this playoff field size."
+        else:
+            championship_reason = "Championship requires supported bracket rules and a complete future or observed bracket schedule."
     team_rows = []
     for i, team in enumerate(teams):
         records = Counter(zip(wins[:, i].tolist(), losses[:, i].tolist(), ties[:, i].tolist()))
@@ -194,20 +243,24 @@ def simulate(league, context, trials, seed, bracket, *, include_trials=False):
             "record_distribution": [{"wins": w, "losses": l, "ties": t, "probability": n/trials}
                                     for (w, l, t), n in sorted(records.items())],
             "seed_distribution": (seed_counts[1:]/trials).tolist(),
-            "playoffs": ({"probability": float(qualified[0,i]), "sampling_interval": None} if known_qualifiers else
-                         summarize_probability(int(qualified[:,i].sum()), trials) if probabilities_available else None),
+            "playoffs": ({"probability": float(locks[ids[i]]), "sampling_interval": None} if ids[i] in locks else
+                         summarize_probability(int(qualified[:,i].sum()), trials) if qualified is not None else None),
             "championship": ({"probability": float(champions[0] == i), "sampling_interval": None} if actual else
-                              summarize_probability(int(np.sum(champions == i)), trials) if probabilities_available else None),
+                              summarize_probability(int(np.sum(champions == i)), trials) if champions is not None else None),
             "vacant_slot_weeks": vacancy_counts[ids[i]], "unknown_availability_starter_weeks": unknown_counts[ids[i]],
+            "active_assets_without_weekly_projection": sum(
+                member["asset_id"] not in profiles
+                for member in team["members"] if member["status"] not in ("IR", "Taxi")),
         })
     result = {
         "teams": team_rows, "trial_count": trials, "seed": seed, "as_of": datetime.now(timezone.utc).isoformat(),
+        "projection_coverage_complete": not any(row["active_assets_without_weekly_projection"] for row in team_rows),
         "completed_weeks": sorted(context["completed"]), "remaining_weeks": future,
         "playoff_weeks": playoff_weeks, "playoff_size": size,
         "playoff_source": ("observed Sleeper bracket" if actual else "in-progress Sleeper bracket" if running else
-                           "confirmed scenario" if playoff_weeks else None),
-        "playoff_limitation": None if probabilities_available else
-        "Bracket rules require confirmation, a supported field size, and a full future NFL playoff-week schedule.",
+                           ("Sleeper league settings" if imported_mode else "confirmed scenario") if playoff_weeks else None),
+        "playoff_limitation": championship_reason, "qualification_limitation": qualification_reason,
+        "championship_limitation": championship_reason, "playoff_rules": dict(rules, effective_mode=mode),
         "assumptions": [
             "Prospective lineup maximizes expected points among available eligible starters. Future scratches score zero.",
             "Independent normal scores and availability draws. Weekly residual correlation has not been validated.",
@@ -219,7 +272,7 @@ def simulate(league, context, trials, seed, bracket, *, include_trials=False):
     }
     if include_trials:
         result["_samples"] = {
-            rid: {"expected_wins": wins[:, i], "playoffs": qualified[:, i],
+            rid: {"expected_wins": wins[:, i], "playoffs": qualified[:, i] if qualified is not None else None,
                   "championship": champions == i if champions is not None else None}
             for i, rid in enumerate(ids)
         }

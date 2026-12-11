@@ -1,29 +1,11 @@
-# Pipeline documentation
+﻿# Data pipeline
 
-## Status
+1. NFLverse loaders under `src/ingestion/nflverse` ingest football data and validate IDs, schemas and game maturity. Curated weekly facts and dimensions are stored in PostgreSQL. Large play and participation partitions remain in private versioned Parquet.
+2. The NFLverse weekly workflow runs `python -m src.ingestion.nflverse.load_weekly_stats --load` and refreshes the platform directory with `python -m src.ingestion.platforms.sleeper.load_players`. The latter upserts by source ID and retains existing identities when a later response omits them. Bridge reviews remain separate.
+3. The [coordinated weekly D/ST workflow](weekly-dst-refresh.md) verifies source readiness, calculates canonical scoring, and publishes against expected season/week and run pointers. Its safety journal records failure and recovery state.
+4. `src/features/weekly_snapshots.py` generates as-of-cutoff inputs from the canonical scores, football stats, schedules, rosters and applicable injury reports. Archive-based PBP, snaps and participation enrich historical modeling. Current-season participation waits for the source release.
+5. Training uses chronological folds with position and horizon comparisons. Model manifests record the scoring configuration, features, training scope, package versions, checksum and out-of-time metrics. `src.ml.asset_inference` reuses registered artifacts for routine publication, verifies compatible source and scoring scope, and uses a deterministic run key.
+6. The draft pipeline imports rookie drafts and preserves selection provenance. It publishes the documented provisional proxy on the exact current player-run scale. A stale pick pointer suppresses valuation until its ancestry matches.
+7. FastAPI resolves roster identities and serves the scored publication. A missing model output does not change platform ownership or identity.
 
-No production pipeline is implemented. The repository has setup scaffolding and two exploratory notebooks only. The notebooks are research records; their code should not be treated as scheduled, retry-safe, or validated ingestion.
-
-## Planned stages
-
-1. **Configure:** read local credentials/settings without committing secrets.
-2. **Ingest:** retrieve NFLverse football datasets and verified Sleeper endpoints separately.
-3. **Capture raw:** preserve source responses/files and record endpoint/dataset, retrieval time, and coverage.
-4. **Stage and transform:** use Parquet locally; use Python for orchestration and PySpark for substantial transformations.
-5. **Validate and reconcile:** check source-specific schemas and identifiers; retain ambiguous or unmatched player mappings for review.
-6. **Load:** write curated facts and dimensions to Supabase/PostgreSQL; leave full high-volume play-by-play in Parquet/object storage by default.
-7. **Analyze:** build query-serving views and fantasy/dynasty analyses without merging source ownership.
-
-## Implementation status
-
-| Component | Status |
-|---|---|
-| Environment/setup entry point | Minimal scaffold |
-| NFLverse/Sleeper exploration | Existing notebooks; preserved under `notebooks/exploratory_analysis/` |
-| Production source clients and ingestion scripts | Not implemented |
-| Transformations and data validation | Not implemented |
-| Player crosswalk | Not implemented; design requirements are documented |
-| Supabase connection, loaders, and migrations | Not implemented |
-| Analytics, projections, and dynasty valuation | Not implemented |
-
-Future ingestion should be idempotent and report errors explicitly. Validate endpoint behavior and historical coverage before promising data availability; no live database operations are part of this restructuring.
+See [Phase 2](phase2.md) for joins and source audit formulas; [Phase 3 warehouse](phase3-warehouse.md) for training and inference commands; [Phase 4 draft picks](phase4-draft-picks.md) for pick commands; and the [Phase 7 acceptance report](phase-7-acceptance-report.md) for evidence from the final verification environment. Run write operations only against the intended authorized warehouse.

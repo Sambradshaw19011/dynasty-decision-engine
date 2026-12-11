@@ -1,5 +1,8 @@
 """Read-only adapters for the warehouse and public Sleeper API."""
+import json
+import logging
 import os
+from pathlib import Path
 import re
 from threading import Lock
 from time import monotonic, sleep
@@ -13,6 +16,8 @@ POSITIONS = ("QB", "RB", "WR", "TE", "K", "D/ST")
 TEAM_ALIASES = {"LA":"LAR","STL":"LAR","SD":"LAC","OAK":"LV","WSH":"WAS","JAC":"JAX"}
 BENCH = {"BN", "IR", "TAXI"}
 PAGE = 500
+LOG = logging.getLogger(__name__)
+CUT_RETURN_METHOD = "historical_player_cohort_v3"
 
 
 class DataError(Exception):
@@ -89,14 +94,18 @@ def request(client, path, params=None):
 
 
 class Warehouse:
-    def __init__(self):
+    def __init__(self, scoring_id=None):
         url, secret, self.scoring = settings()
+        if scoring_id:
+            self.scoring = scoring_id
         self.http = httpx.Client(base_url=url+"/rest/v1/", headers={
             "apikey":secret,"Authorization":f"Bearer {secret}"
         }, timeout=httpx.Timeout(10,connect=3),trust_env=True)
         self.snapshots = Cache(20,1)
         self.snapshot_lock = Lock()
         self.histories = Cache(180,100)
+        self.configurations = Cache(20,1)
+        self.model_evaluations = Cache(3600,32)
 
     def rows(self, table, select, filters=None, order=None, cap=12000):
         filters = dict(filters or {},select=select)
@@ -129,6 +138,24 @@ class Warehouse:
     def snapshot(self):
         with self.snapshot_lock:
             return self.snapshots.get("current", self.load_snapshot)
+
+    def scoring_profiles(self):
+        def load():
+            configs = self.rows("fact_league_scoring_settings", "scoring_settings_id,fantasy_league_id,settings",
+                {"is_current":"eq.true"}, order="scoring_settings_id", cap=32)
+            pointers = self.rows("current_projection_publication", "scoring_settings_id", cap=100)
+            ready = {row["scoring_settings_id"] for row in pointers}
+            configs = [row for row in configs if row["scoring_settings_id"] in ready]
+            leagues = self.by_ids("dim_fantasy_league",
+                "fantasy_league_id,external_league_id,total_teams,roster_positions","fantasy_league_id",
+                [row["fantasy_league_id"] for row in configs])
+            by_id = {row["fantasy_league_id"]: row for row in leagues}
+            return [dict(scoring_settings_id=row["scoring_settings_id"],scoring=row["settings"],
+                         league_id=by_id[row["fantasy_league_id"]]["external_league_id"],
+                         teams=by_id[row["fantasy_league_id"]]["total_teams"],
+                         roster_positions=by_id[row["fantasy_league_id"]]["roster_positions"])
+                    for row in configs if row["fantasy_league_id"] in by_id]
+        return self.configurations.get("scoring", load)
 
     def pointers(self, scoring):
         filters = {"scoring_settings_id":f"eq.{scoring}"}
@@ -210,20 +237,80 @@ class Warehouse:
                        slots=starter_slots(league["roster_positions"]),
                        anchor=max(a["value"] for a in assets.values()),
                        models=sorted({r["model_version"] for r in projections}))
+        assumptions = dict(profile.get("assumptions") or {})
+        cut_return = assumptions.pop("cut_return",None)
+        profile["assumptions"] = assumptions
+        if not cut_return or cut_return.get("method") != CUT_RETURN_METHOD or cut_return.get("status") != "ready":
+            configured = os.getenv("APP_CUT_SCENARIO_FILE")
+            files = [Path(configured)] if configured else []
+            files.append(Path(__file__).with_name("cut_return_backfill.json"))
+            for evidence in files:
+                try:
+                    candidate = json.loads(evidence.read_text(encoding="utf-8"))
+                    if candidate.get("method")==CUT_RETURN_METHOD and candidate.get("status")=="ready" and all(
+                            candidate.get(key)==profile[key] for key in
+                            ("player_run_id","scoring_settings_id","season_id","cutoff_week")):
+                        cut_return = candidate
+                        break
+                except FileNotFoundError:
+                    continue
+                except (OSError, ValueError, AttributeError):
+                    LOG.warning("Cut return evidence file is unreadable")
+        cut_return = cut_return or {}
+        profile["cut_return_status"] = cut_return.get("status","unavailable")
+        self.add_cut_assets(assets, profile, cut_return.get("estimates",{}))
         return {"profile":profile,"assets":assets,"picks":pick_map}
 
-    def bridge(self, ids):
-        rows = self.by_ids("bridge_player_ids","source_player_id,player_id","source_player_id",ids,
+    def add_cut_assets(self, assets, profile, estimates):
+        published = {row["player_id"] for row in assets.values()}
+        eligible_positions = {row["position"] for row in assets.values() if row["trade_eligible"]}
+        candidates = {pid: row for pid,row in estimates.items()
+                      if pid not in published and pid not in assets and row["position"] in eligible_positions
+                      and (row.get("scenario") or {}).get("projected_points") is not None}
+        if not candidates:
+            return
+        for person in self.by_ids("dim_player","player_id,display_name,birth_date","player_id",candidates):
+            pid = person["player_id"]
+            evidence = candidates[pid]
+            cohort = evidence["scenario"]
+            price = cohort["expected_trade_scale_value"]
+            assets[pid] = dict(asset_id=pid,player_id=pid,team_id=None,name=person["display_name"],
+                team=team_code(evidence.get("team")),birth_date=person["birth_date"],position=evidence["position"],trade_eligible=True,
+                value=price*profile["anchor"]/100,trade_value=price,overall_rank=None,position_rank=None,
+                valuation_method=cohort["method"],cut_return=evidence,
+                projections=[dict(asset_id=pid,horizon=h,model_version=cohort["method"],
+                    projected_points=points,replacement_points=cohort["replacement_points"][h],
+                    target_season_id=profile["season_id"]+h,player_group="historical_player_cohort")
+                    for h,points in enumerate(cohort["projected_points"])])
+        by_position = {}
+        ranked = sorted((row for row in assets.values() if row["trade_eligible"]),
+                        key=lambda row: (-row["value"],row["overall_rank"] or float("inf"),row["asset_id"]))
+        for overall,row in enumerate(ranked,1):
+            pos=row["position"]
+            by_position[pos]=by_position.get(pos,0)+1
+            row.update(overall_rank=overall,position_rank=by_position[pos])
+
+    def sleeper_directory(self, ids):
+        rows = self.by_ids("dim_sleeper_player",
+            "sleeper_player_id,full_name,first_name,last_name,position,team_code,birth_date,injury_status",
+            "sleeper_player_id", ids)
+        return {row["sleeper_player_id"]: row for row in rows}
+
+    def sleeper_mappings(self, ids):
+        rows = self.by_ids("bridge_player_ids",
+            "source_player_id,player_id,review_status,is_primary","source_player_id",ids,
             {"source_system":"eq.sleeper","identifier_type":"eq.sleeper_player_id",
-             "is_primary":"eq.true","review_status":"eq.matched"})
+            })
         mappings={}
         for row in rows:
             key = row["source_player_id"]
-            if key in mappings and mappings[key]!=row["player_id"]:
-                mappings[key]=None
-            else:
-                mappings[key]=row["player_id"]
+            mappings[key] = (None, "ambiguous") if key in mappings else (
+                row["player_id"] if row["review_status"] == "matched" and row["is_primary"] else None,
+                row["review_status"])
         return mappings
+
+    def bridge(self, ids):
+        return {key: player_id for key, (player_id, _) in self.sleeper_mappings(ids).items() if player_id}
 
     def history(self, asset, scoring, season):
         def load():
@@ -237,11 +324,39 @@ class Warehouse:
                 dict(common,team_code="in.("+",".join(aliases)+")"),"week,game_id",cap=50)
         return self.histories.get((asset["asset_id"],scoring,season),load)
 
+    def usage(self, player_id, season, cutoff):
+        if not player_id:
+            return []
+        def load():
+            return self.rows("fact_player_weekly_stats",
+                "week,game_id,attempts,passing_yards,carries,rushing_yards,targets,receptions,receiving_yards,target_share",
+                {"player_id":f"eq.{player_id}", "season_id":f"eq.{season}", "season_type":"eq.REG",
+                 "week":f"lte.{cutoff}"}, "week,game_id,weekly_stat_id", cap=75)
+        return self.histories.get(("usage",player_id,season,cutoff),load)
+
+    def model_evaluation(self, scoring, version):
+        def load():
+            rows = self.rows("dim_projection_model_version","training_through,manifest",
+                {"scoring_settings_id":f"eq.{scoring}","model_version":f"eq.{version}"},cap=1)
+            return rows[0] if rows else {}
+        return self.model_evaluations.get((scoring,version),load)
+
 
 class Sleeper:
     def __init__(self):
         self.http = httpx.Client(base_url="https://api.sleeper.app/v1/",timeout=httpx.Timeout(8,connect=3))
         self.cache = Cache(90,160)
+        self.directory_cache = Cache(86400,1)
+        self.directory_lock = Lock()
+
+    def directory(self):
+        with self.directory_lock:
+            def load():
+                rows = request(self.http, "players/nfl")
+                if not isinstance(rows, dict) or not rows:
+                    raise DataError("Sleeper player directory is unavailable")
+                return rows
+            return self.directory_cache.get("nfl", load)
 
     def get(self,path):
         result = self.cache.get(path,lambda:request(self.http,path))

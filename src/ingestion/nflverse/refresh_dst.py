@@ -121,6 +121,33 @@ RAW_FUMBLE_FIELDS = (
 )
 
 
+def correction_is_approved(digest, approval):
+    return bool(digest and re.fullmatch(r"[0-9a-f]{64}", digest) and digest == approval)
+
+
+def formation_only_description_change(before, after):
+    """Ignore only known formation annotations immediately after the game clock."""
+    if not isinstance(before, str) or not isinstance(after, str):
+        return False
+    pattern = re.compile(
+        r"^(\(\d{1,2}:\d{2}\))\s+\((?:No Huddle, Shotgun|Shotgun, No Huddle|Shotgun|No Huddle)\)\s+",
+        re.IGNORECASE,
+    )
+    return pattern.sub(r"\1 ", before) == pattern.sub(r"\1 ", after)
+
+
+def harmless_formation_correction(old, new):
+    if any(old[k] != new[k] for k in FUMBLE_FIELDS if k != "play_description"):
+        return False
+    a, b = old["raw_fumble_fields"], new["raw_fumble_fields"]
+    if any(a[k] != b[k] for k in RAW_FUMBLE_FIELDS if k != "desc"):
+        return False
+    # Both representations must agree before and after the correction.
+    if old["play_description"] != a["desc"] or new["play_description"] != b["desc"]:
+        return False
+    return formation_only_description_change(old["play_description"], new["play_description"])
+
+
 def compare_fumble_inputs(existing_bytes, generated_path):
     """Read-only comparison of fumble classifier inputs by unique play key."""
     import io
@@ -169,13 +196,16 @@ def compare_fumble_inputs(existing_bytes, generated_path):
     changed = [key for key in old.keys() & new.keys() if old[key] != new[key]]
     sensitive = re.compile(r"fumb|muff|recover|loose ball|safety|blocked|turnover", re.I)
     description_only = []
+    formation_only = []
     blocking = []
     for key in changed:
         differing = {name for name in old[key] if old[key][name] != new[key][name]}
         raw_old = old[key]["raw_fumble_fields"]
         raw_new = new[key]["raw_fumble_fields"]
         raw_diff = {name for name in RAW_FUMBLE_FIELDS if raw_old[name] != raw_new[name]}
-        if (
+        if harmless_formation_correction(old[key], new[key]):
+            formation_only.append(key)
+        elif (
             differing <= {"play_description", "raw_fumble_fields"}
             and raw_diff <= {"desc"}
             and not sensitive.search(str(old[key]["play_description"] or ""))
@@ -189,7 +219,8 @@ def compare_fumble_inputs(existing_bytes, generated_path):
         f"added={len(added)} removed={len(removed)} changed={len(changed)}",
         flush=True,
     )
-    for key in sorted(changed)[:10]:
+    # Always print every blocking correction before sampling harmless changes.
+    for key in sorted(blocking) + sorted(formation_only) + sorted(description_only)[:10]:
         differences = [
             field for field in old[key] if old[key][field] != new[key][field]
         ]
@@ -217,9 +248,20 @@ def compare_fumble_inputs(existing_bytes, generated_path):
     for key in sorted(removed)[:5]:
         print(f"  Removed {key}", flush=True)
     print(f"Description-only non-fumble updates: {len(description_only)}; blocking changes: {len(blocking)}", flush=True)
+    print(f"Formation-only corrections accepted: {len(formation_only)}", flush=True)
     # New weeks naturally add play IDs. Their contents must be validated by
     # the staging classifier before any production promotion.
-    if removed or blocking:
+    # Approval is bound to the exact normalized before/after inputs, not a
+    # blanket bypass or a mutable play ID. Removed plays always fail closed.
+    correction_digest = None
+    if blocking:
+        correction_digest = hashlib.sha256(json.dumps(
+            [(key, old[key], new[key]) for key in sorted(blocking)],
+            sort_keys=True, default=str, separators=(",", ":"),
+        ).encode()).hexdigest()
+        print(f"BLOCKING CORRECTION SHA256: {correction_digest}", flush=True)
+    approved = os.getenv("PBP_APPROVED_CORRECTION_SHA256", "").strip()
+    if removed or (blocking and not correction_is_approved(correction_digest, approved)):
         raise RuntimeError(
             "Existing plays were removed or fumble-sensitive inputs changed; "
             "do not promote until validated. "

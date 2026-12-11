@@ -59,3 +59,7 @@ frontend/node_modules/
 frontend/dist/
 frontend/playwright-report/
 frontend/test-results/
+
+# Historical local PBP exports and consolidated backups; not version-controlled
+# Curated active copies reside in Supabase Storage; see docs/pbp-repository-cleanup.md.
+pbp_parquet_backup/

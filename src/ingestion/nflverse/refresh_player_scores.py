@@ -11,6 +11,22 @@ from dotenv import load_dotenv
 from supabase import create_client
 
 
+def invalid_refresh_outcomes(rows):
+    """Only defer incomplete trailing weeks; never hide gaps or other failures."""
+    successful = {"unchanged", "refreshed", "would_refresh"}
+    completed = [int(r["week_number"]) for r in rows if r["outcome"] in successful]
+    latest = max(completed, default=0)
+    return [
+        r for r in rows
+        if r["outcome"] not in successful
+        and not (
+            latest > 0
+            and r["outcome"] == "skipped_incomplete_games"
+            and int(r["week_number"]) > latest
+        )
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -51,7 +67,7 @@ def main():
             flush=True,
         )
 
-    bad = [r for r in rows if r["outcome"] not in ("unchanged", "refreshed", "would_refresh")]
+    bad = invalid_refresh_outcomes(rows)
     if bad:
         raise RuntimeError(f"Refresh incomplete: {bad}")
     print("PLAYER SCORE REFRESH COMPLETE", flush=True)

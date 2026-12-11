@@ -9,6 +9,10 @@ on:
         type: choice
         options: [refresh, train-and-publish, publish, picks-ingest, picks-train, picks-publish, picks-initialize]
         default: refresh
+      approved_correction_sha256:
+        description: Exact reviewed blocking correction digest (optional)
+        type: string
+        required: false
       season:
         type: number
         default: 2026
@@ -67,6 +71,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          PBP_APPROVED_CORRECTION_SHA256: ${{ inputs.approved_correction_sha256 }}
           PBP_INSPECT_SECRET: ${{ secrets.PBP_INSPECT_SECRET }}
           DST_SCORING_SETTINGS_ID: ${{ secrets.DST_SCORING_SETTINGS_ID }}
         run: python -m src.ingestion.nflverse.weekly_dst_automation

@@ -44,7 +44,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -c requirements-phase3.txt -r requirements.txt pyarrow xgboost lightgbm catboost
+      - run: pip install -c requirements-phase3.txt -r requirements.txt -r requirements-app.txt pyarrow xgboost lightgbm catboost
       - run: python -m pytest -q
       - name: Test disposable-database migration and publication contracts
         env:
